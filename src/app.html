@@ -9002,7 +9002,7 @@ const P_QUESTION={artist:'Who painted this?',title:'What is this painting called
 const pNoun=x=>x&&x.kind||'painting';
 function pQuestion(it){
   const n=pNoun(it.x); if(n==='painting') return P_QUESTION[it.kind];
-  return {artist:n==='sculpture'?'Who sculpted this?':n==='drawing'?'Who drew this?':n==='building'?'Who designed this?':'Who made this print?',title:n==='building'?'What is this place called?':`What is this ${n} called?`,year:n==='building'?'When was it built?':'When was it made?',
+  return {artist:n==='sculpture'?'Who sculpted this?':n==='drawing'?'Who drew this?':n==='building'?'Who designed this building?':'Who made this print?',title:`What is this ${n} called?`,year:n==='building'?'When was it built?':'When was it made?',
     museum:n==='sculpture'?'Where is it today?':'Where is it kept today?',movement:P_QUESTION.movement}[it.kind];
 }
 function pFeedback(cls,txt){ const el=$('pfeedback'); el.className='feedback'+(cls?' '+cls:''); el.textContent=txt; }

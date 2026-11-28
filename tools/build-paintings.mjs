@@ -17,7 +17,7 @@ const MAX = 900, PER_ARTIST = 12, TOP = 6, FAME_MIN = 6, PAINTER_MIN = 40;
 const DIED_BEFORE = new Date().getUTCFullYear() - 70;   // 2026: died in 1955 or earlier
 const EXCLUDE = new Set(['Q334138', 'Q326503',         // explicit works, left out of a learning app
   'Q4945054',                                            // the Sleeping Hermaphroditus: antique; Bernini only made the mattress
-  'Q2266081',                                            // Palazzo Corsini: by Ferdinando Fuga, not Bernini
+  'Q463400', 'Q2266081',                                 // Piazza Navona and Palazzo Corsini: not designed by Bernini
   'Q5033460',                                            // the Corcoran's lions: 19th-century copies of Canova's
   'Q521680',                                             // "Perla di Modena": its picture is a portrait, not the work
   'Q1774735',                                            // Michelangelo's Saint Paul: its picture is his Saint Peter
@@ -26,7 +26,6 @@ const EXCLUDE = new Set(['Q334138', 'Q326503',         // explicit works, left o
 const IMAGE_FIX = {
   Q1766454: 'Gustave Caillebotte - The Floor Planers - Google Art Project.jpg',   // was a photo of a farm in Surrey
   Q3955632: 'Michelangelo, Separation of the Earth from the Waters 00.jpg',       // was the whole ceiling, with the Creation of Adam
-  Q463400: 'Piazza Navona 1.jpg',                                                  // Piazza Navona in colour (was a 1966 black-and-white shot)
 };
 // a file name says what it shows more often than not: does it name the work or its artist?
 const plain = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
