@@ -1065,6 +1065,10 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 // Resolve the initial identity before reading or uploading any local state.
 if(window.fretwiseReady) await window.fretwiseReady;
 const LOCAL=window.fretwiseStorage||localStorage;
+// the public web app shows only the music sections; the accounts the owner has listed see everything
+// (platform.js works it out after sign-in; inside Claude there's no limit)
+const FULL=window.FW_FULL!==false, OPEN_TO_ALL=['guitar','ukulele','read'], canOpen=id=>FULL||OPEN_TO_ALL.includes(id);
+if(!FULL) document.querySelectorAll('.pick[data-inst]').forEach(b=>{ if(!canOpen(b.dataset.inst)) b.hidden=true; });
 
 /* ---------- music data ---------- */
 const SHARP=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
@@ -2492,7 +2496,7 @@ function renderHome(){
   setInst(prev);
   drawChessPreview();
   $('metaWords').textContent=wordsHomeMeta();
-  if(PAINT_ON){ $('pickPaintings').hidden=false; $('metaPaintings').textContent=paintHomeMeta(); }
+  if(PAINT_ON&&canOpen('paintings')){ $('pickPaintings').hidden=false; $('metaPaintings').textContent=paintHomeMeta(); }
   $('conjArt').innerHTML=`${V_CAT}<span>${V_FLAGS.es}${V_FLAGS.fr}${V_FLAGS.ca}</span>`;
   { const due=Object.keys(V_LANGS).reduce((n,id)=>n+vLangStats(id).due,0); $('metaConj').textContent=`Español, Français, Català${due?` · ${due} forms due`:''}`; }
   $('readArt').innerHTML=rmStaffSvg('t',rmCard('c|0|maj7|0|t').ps,{label:'A chord on the staff'}); $('metaRead').textContent=readHomeMeta();
@@ -2544,6 +2548,7 @@ function openLightbox(src,big,alt){
 }
 function closeLightbox(){ const d=$('lightbox'); if(!d||d.hidden) return false; d.hidden=true; return true; }
 function openApp(id){
+  if(!canOpen(id)){ if(view!=='home') showHome(); return; }
   S.lastView=id; enterSection();
   if(id==='chess'){ save(); openChess(); return; }
   if(id==='words'){ save(); openWords(); return; }

@@ -33,6 +33,14 @@ After a chord exercise, **Explore this shape** (or a tap on the finished fretboa
 
 Changing practice settings keeps completed results and the current draft; new fret ranges, chord groups, inversions and shape counts apply to the next question. Round length accepts any whole number from 1 to 100 on guitar and ukulele, with quick choices of 1, 5, 10 and 20, and updates the active round: shortening below the completed count shows every completed result, and a summary is counted only once. Each music mode keeps its active question and results for this account, including after a reload, and syncs them: the round you left on the computer is the one the phone shows, and the other way round (a timed run in progress is never interrupted). An interrupted timed run resumes only after pressing Resume. Word answers are saved individually before Finish; changing word/painting daily goals keeps the active session, with the new size used by the next session. Chess puzzle difficulty and coordinate settings also leave the current exercise running. Guitar and ukulele practice settings (round length, frets, strings, chord types, scales, intervals, accidentals, sound) are synced through your account: the last change on any device wins. Conjugate keeps its tenses, daily goal, verbs, voice and reading aloud separately for each language, also synced.
 
+## Who sees what
+
+The public site shows only the music sections: **Guitar**, **Ukulele** and **Read music**. Chess, Words, Paintings and Conjugate appear only after signing in with an account the owner has listed. Every other visitor, signed in or not, sees the three music sections.
+
+The listed accounts are the repository secrets `OWNER_UID` and `SHARED_WITH_UIDS` (see step 10), or, if it is set, a secret `FULL_ACCESS_IDS` (Account IDs separated by commas or newlines) that takes their place. The deploy ([`pages.yml`](.github/workflows/pages.yml)) passes them to [`tools/build.mjs`](tools/build.mjs), which writes to the site only a salted SHA-256 hash of each ID (`access.js`), never the IDs themselves. After sign-in the app hashes the account's ID and compares. To give someone the whole app, add their Account ID to one of those secrets and run **Deploy the app** again. A local build without these variables shows every section.
+
+This hides the other sections from the interface; it does not lock their data. The words are private in any case (below); the paintings, puzzles and verb tables are public data in this public repository.
+
 ## How your words stay private
 
 The repository is public, but your dictionaries are never in it:

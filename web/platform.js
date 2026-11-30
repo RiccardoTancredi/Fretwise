@@ -8,7 +8,9 @@
 const CFG=self.FIREBASE_CONFIG||{};
 const CONFIGURED=!!(CFG.apiKey&&!/^REPLACE/.test(CFG.apiKey)&&CFG.projectId);
 const SDK='https://www.gstatic.com/firebasejs/12.19.0/';
-const ITEMS=[['guitar','Guitar'],['ukulele','Ukulele'],['chess','Chess'],['words','Words'],['paintings','Paintings'],['read','Read music']];
+const ALL_ITEMS=[['guitar','Guitar'],['ukulele','Ukulele'],['chess','Chess'],['words','Words'],['paintings','Paintings'],['read','Read music']];
+const MUSIC=['guitar','ukulele','read'];
+const ITEMS_NOW=()=>window.FW_FULL===false?ALL_ITEMS.filter(([k])=>MUSIC.includes(k)):ALL_ITEMS;
 window.FW_WEB=true;
 
 let F=null, authKnown=!CONFIGURED, sessionUid, active=false, LOCAL;
@@ -25,7 +27,16 @@ function changeSession(){
 }
 if(!CONFIGURED) bindSession(null);
 const ready=CONFIGURED?init().catch(e=>{ F=null; bindSession(null); console.warn('Fretwise: Firebase did not start',e); authKnown=true; renderAcct(); return null; }):Promise.resolve(null);
-window.fretwiseReady=ready;
+// the whole app, or only the music sections: decided once the account is known (a change of account
+// reloads the page). The list holds hashes of the Account IDs allowed; null means no limit (a local build)
+async function fullAccess(){
+  const list=self.FW_FULL_IDS;
+  if(!Array.isArray(list)) return true;
+  if(!sessionUid||!list.length||!(self.crypto&&crypto.subtle)) return false;
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('fretwise-full-access:'+sessionUid));
+  return list.includes([...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''));
+}
+window.fretwiseReady=ready.then(async v=>{ try{ window.FW_FULL=await fullAccess(); }catch(e){ window.FW_FULL=false; } return v; });
 
 async function init(){
   const [A,U,D]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),import(SDK+'firebase-firestore.js')]);
@@ -244,7 +255,7 @@ function renderDialog(){
     h+=`<section><h3>Daily reminder</h3><div class="muted" style="margin-bottom:8px">One notification a day for anything you haven’t done yet today, plus words due for review.</div>`;
     h+=`<label><input type="checkbox" data-fw="pushon" ${on?'checked':''}> Remind me on this device</label>`;
     h+=`<div class="row" style="margin-top:8px"><span class="muted">At</span><select data-fw="hour">${Array.from({length:18},(_,i)=>i+6).map(x=>`<option value="${x}" ${x===PUSH.hour?'selected':''}>${hh(x)}</option>`).join('')}</select><span class="muted">${esc(tz())}</span></div>`;
-    h+=`<div class="row" style="margin-top:8px">${ITEMS.map(([k,l])=>`<label><input type="checkbox" data-fw="item" value="${k}" ${PUSH.items[k]?'checked':''}> ${l}</label>`).join('')}</div>`;
+    h+=`<div class="row" style="margin-top:8px">${ITEMS_NOW().map(([k,l])=>`<label><input type="checkbox" data-fw="item" value="${k}" ${PUSH.items[k]?'checked':''}> ${l}</label>`).join('')}</div>`;
     h+=`<div class="row" style="margin-top:8px"><button type="button" class="btn quiet" data-fw="test">Send a test notification</button></div></section>`;
     // Lichess: link the account for puzzles, or sign out of it (the app keeps the link in sync across devices)
     const li=window.fretwiseApp&&window.fretwiseApp.lichess&&window.fretwiseApp.lichess.state();
@@ -255,7 +266,7 @@ function renderDialog(){
       h+=`</section>`;
     }
     if(installEvt) h+=`<section><h3>Install</h3><div class="row"><span class="muted">Add Fretwise to your home screen, with its own window and icon.</span><button type="button" class="btn" data-fw="install">Install</button></div></section>`;
-    h+=`<section><h3>Account ID</h3><div class="muted" style="margin-bottom:6px">Share this ID with the app owner to receive dictionaries.</div><div class="row"><code>${esc(u.uid)}</code><button type="button" class="btn quiet" data-fw="copy">Copy</button></div></section>`;
+    h+=`<section><h3>Account ID</h3><div class="muted" style="margin-bottom:6px">Share this ID with the app owner to receive dictionaries or the whole app.</div><div class="row"><code>${esc(u.uid)}</code><button type="button" class="btn quiet" data-fw="copy">Copy</button></div></section>`;
     h+=`<div class="row"><button type="button" class="btn quiet" data-fw="signout">Sign out</button><span style="flex:1"></span><button type="button" class="btn primary" data-fw="close">Done</button></div>`;
   }
   if(!u) h+=themeHtml()+'<div class="row"><span style="flex:1"></span><button type="button" class="btn" data-fw="close">Close</button></div>';

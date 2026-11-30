@@ -25,6 +25,7 @@ const page = `<!doctype html>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <script src="firebase-config.js"></script>
+<script src="access.js"></script>
 <script src="account-storage.js"></script>
 <script src="platform.js"></script>
 ${headPart}
@@ -43,8 +44,19 @@ for (const f of ['puzzles.json', 'paintings.json']) {
   if (await exists('data/' + f)) await cp(at('data/' + f), at('dist/' + f));
   else console.warn(`data/${f} is missing: that section will say it isn't available yet`);
 }
+// Who sees the whole app: the accounts in the repository secrets FULL_ACCESS_IDS, or else OWNER_UID and
+// SHARED_WITH_UIDS (the ones the dictionaries go to). The page gets only a salted SHA-256 of each Account ID,
+// which can't be turned back into the ID; everyone else sees Guitar, Ukulele and Read music. A build on
+// GitHub with no IDs at all shows everyone only those three; a local build without them shows everything.
+const idList = v => { const t = String(v || '').trim(); if (!t) return []; try { const j = JSON.parse(t); if (Array.isArray(j)) return j.map(String); } catch (e) {} return t.split(/[\s,;]+/).filter(Boolean); };
+const fullIds = process.env.FULL_ACCESS_IDS ? idList(process.env.FULL_ACCESS_IDS) : [...idList(process.env.OWNER_UID), ...idList(process.env.SHARED_WITH_UIDS)];
+const accessJs = fullIds.length || process.env.CI
+  ? `self.FW_FULL_IDS=${JSON.stringify([...new Set(fullIds)].map(id => createHash('sha256').update('fretwise-full-access:' + id).digest('hex')))};\n`
+  : 'self.FW_FULL_IDS=null;\n';
+await writeFile(at('dist/access.js'), accessJs);
+console.log(fullIds.length ? `full app for ${new Set(fullIds).size} accounts` : process.env.CI ? 'no Account IDs given: everyone sees the music sections only' : 'local build: every section shown');
 // a new service-worker version whenever anything changes, so phones pick up updates
-const hash = createHash('sha256').update(page).update(await readFile(at('web/platform.js'))).update(await readFile(at('web/account-storage.js'))).update(await readFile(at('web/firebase-config.js'))).digest('hex').slice(0, 12);
+const hash = createHash('sha256').update(page).update(accessJs).update(await readFile(at('web/platform.js'))).update(await readFile(at('web/account-storage.js'))).update(await readFile(at('web/firebase-config.js'))).digest('hex').slice(0, 12);
 const sw = await readFile(at('web/sw.js'), 'utf8');
 await writeFile(at('dist/sw.js'), sw.replace('__BUILD__', hash));
 await writeFile(at('dist/.nojekyll'), '');
