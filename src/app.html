@@ -1066,8 +1066,9 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 if(window.fretwiseReady) await window.fretwiseReady;
 const LOCAL=window.fretwiseStorage||localStorage;
 // the public web app shows only the music sections; the accounts the owner has listed see everything
-// (platform.js works it out after sign-in; inside Claude there's no limit)
-const FULL=window.FW_FULL!==false, OPEN_TO_ALL=['guitar','ukulele','read'], canOpen=id=>FULL||OPEN_TO_ALL.includes(id);
+// (platform.js works it out after sign-in; inside Claude there's no limit). Only a clear yes opens the rest:
+// a phone on a weak signal can pair this page with an older, saved platform.js that doesn't answer at all
+const FULL=!window.FW_WEB||window.FW_FULL===true, OPEN_TO_ALL=['guitar','ukulele','read'], canOpen=id=>FULL||OPEN_TO_ALL.includes(id);
 if(!FULL) document.querySelectorAll('.pick[data-inst]').forEach(b=>{ if(!canOpen(b.dataset.inst)) b.hidden=true; });
 
 /* ---------- music data ---------- */

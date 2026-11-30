@@ -10,7 +10,7 @@ const CONFIGURED=!!(CFG.apiKey&&!/^REPLACE/.test(CFG.apiKey)&&CFG.projectId);
 const SDK='https://www.gstatic.com/firebasejs/12.19.0/';
 const ALL_ITEMS=[['guitar','Guitar'],['ukulele','Ukulele'],['chess','Chess'],['words','Words'],['paintings','Paintings'],['read','Read music']];
 const MUSIC=['guitar','ukulele','read'];
-const ITEMS_NOW=()=>window.FW_FULL===false?ALL_ITEMS.filter(([k])=>MUSIC.includes(k)):ALL_ITEMS;
+const ITEMS_NOW=()=>window.FW_FULL===true?ALL_ITEMS:ALL_ITEMS.filter(([k])=>MUSIC.includes(k));
 window.FW_WEB=true;
 
 let F=null, authKnown=!CONFIGURED, sessionUid, active=false, LOCAL;
@@ -31,7 +31,8 @@ const ready=CONFIGURED?init().catch(e=>{ F=null; bindSession(null); console.warn
 // reloads the page). The list holds hashes of the Account IDs allowed; null means no limit (a local build)
 async function fullAccess(){
   const list=self.FW_FULL_IDS;
-  if(!Array.isArray(list)) return true;
+  if(list===null) return true;                   // a local build, with no list: everything
+  if(!Array.isArray(list)) return false;         // access.js didn't load: only the music sections
   if(!sessionUid||!list.length||!(self.crypto&&crypto.subtle)) return false;
   const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('fretwise-full-access:'+sessionUid));
   return list.includes([...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''));
