@@ -7355,6 +7355,7 @@ const RM_IV=[['m2','minor 2nd',1,1],['M2','major 2nd',1,2],['m3','minor 3rd',2,3
 const RM_IVI=Object.fromEntries(RM_IV.map(x=>[x.id,x])), RM_IVS=RM_IV.map(x=>x.id);
 // songs that start (or have a famous moment) on each interval, going up and going down: taken from the reference
 // tables of Wikipedia ("Interval recognition") and Musicca ("Interval song chart"), mostly ones both list
+// (Chopin's Op. 64 No. 2, for the minor sixth, is the owner's pick: its theme opens with a leap up a minor sixth)
 const RM_IV_SONGS={
   m2:{up:[['Jaws','John Williams, the theme'],['Isn’t She Lovely','Stevie Wonder'],['As Time Goes By','Casablanca']],down:[['Für Elise','Beethoven'],['Joy to the World','Christmas carol']]},
   M2:{up:[['Frère Jacques','Fra Martino'],['Happy Birthday',''],['Silent Night','Astro del ciel']],down:[['Yesterday','The Beatles'],['Mary Had a Little Lamb',''],['The First Noel','Christmas carol']]},
@@ -7363,7 +7364,7 @@ const RM_IV_SONGS={
   P4:{up:[['Here Comes the Bride','Wagner, Bridal Chorus'],['Amazing Grace',''],['Auld Lang Syne','']],down:[['Eine kleine Nachtmusik','Mozart'],['O Come, All Ye Faithful','Adeste fideles']]},
   TT:{up:[['The Simpsons','the theme'],['Maria','West Side Story']],down:[['YYZ','Rush'],['Even Flow','Pearl Jam']]},
   P5:{up:[['Star Wars','John Williams, the main theme'],['Twinkle, Twinkle, Little Star','from the first “twinkle” to the second'],['Scarborough Fair','folk song']],down:[['The Flintstones','the theme'],['Halloween','John Carpenter, the theme']]},
-  m6:{up:[['The Entertainer','Scott Joplin, the leap after the pick-up'],['In My Life','The Beatles, the intro'],['Go Down Moses','spiritual']],down:[['Love Story','Francis Lai, the theme: “Where do I begin”'],['You’re Everything','Chick Corea']]},
+  m6:{up:[['The Entertainer','Scott Joplin, the leap after the pick-up'],['Waltz in C♯ minor, Op. 64 No. 2','Chopin, the opening leap'],['Go Down Moses','spiritual']],down:[['Love Story','Francis Lai, the theme: “Where do I begin”'],['You’re Everything','Chick Corea']]},
   M6:{up:[['My Bonnie Lies over the Ocean','folk song'],['Libiamo ne’ lieti calici','Verdi, La traviata'],['My Way','Frank Sinatra'],['NBC chimes','']],down:[['Nobody Knows the Trouble I’ve Seen','spiritual'],['Man in the Mirror','Michael Jackson, the chorus'],['The Music of the Night','The Phantom of the Opera']]},
   m7:{up:[['Star Trek','the original theme'],['Somewhere','West Side Story'],['The Winner Takes It All','ABBA, the chorus']],down:[['Watermelon Man','Herbie Hancock'],['An American in Paris','Gershwin']]},
   M7:{up:[['Take On Me','a-ha, the chorus'],['Fantasy Island','the theme']],down:[['I Love You','Cole Porter']]},
