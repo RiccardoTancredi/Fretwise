@@ -8586,6 +8586,15 @@ const dayKey=t=>{ const d=new Date(t||Date.now()); return d.getFullYear()+'-'+St
 function actLoad(){ try{ const x=JSON.parse(LOCAL.getItem(ACT_KEY)||'null'); if(x&&x.d) ACT=x; }catch(e){} }
 function actStore(){ try{ LOCAL.setItem(ACT_KEY,JSON.stringify(ACT)); }catch(e){} }
 function actPrune(){ const keep=new Set(); for(let i=0;i<60;i++) keep.add(dayKey(Date.now()-i*DAY)); [ACT.d,ACT.x||{}].forEach(o=>Object.keys(o).forEach(k=>{ if(!keep.has(k)) delete o[k]; })); }
+// anything this device has that the account's copy lacks (another device wrote over it, or this device's
+// last write never went out): then it is sent again, so no device's work goes missing
+function actAhead(x){
+  if(!x) return true;
+  const more=(a,b)=>Object.entries(a||{}).some(([day,secs])=>Object.entries(secs||{}).some(([k,devs])=>Object.entries(devs||{}).some(([dv,n])=>(n||0)>((((b||{})[day]||{})[k]||{})[dv]||0))));
+  return more(ACT.d,x.d)||more(ACT.x,x.x)||(ACT.goalsT||0)>(x.goalsT||0)||(ACT.themeT||0)>(x.themeT||0);
+}
+let actSoonT=null;
+function pushActSoon(){ clearTimeout(actSoonT); actSoonT=setTimeout(pushAct,2000); }
 function mergeAct(x){
   if(!x||!x.d) return;
   Object.entries(x.d).forEach(([day,secs])=>{ const mine=ACT.d[day]||(ACT.d[day]={});
@@ -8605,14 +8614,16 @@ function loggedToday(k){
   if(k==='read') return rmToday();
   if(k==='words') return Object.values(WP.days[romeDay()]||{}).reduce((a,l)=>a+Object.keys(l||{}).length,0);
   if(k==='chess') return CS.hist.filter(h=>(h.t||0)>=t0).length+Object.values(CS.lines).filter(x=>(x.last||0)>=t0).length;
-  return runs.filter(r=>(r.inst||'guitar')===k&&r.t>=t0).length;
+  // guitar and ukulele: timed runs, plus the exercises in the history, which every device shares
+  const ex=exerciseHistory()[k];
+  return runs.filter(r=>(r.inst||'guitar')===k&&r.t>=t0).length+(Array.isArray(ex)?ex.filter(e=>(e.t||0)>=t0).length:0);
 }
 const doneToday=k=>{ const day=dayKey(), e=((ACT.x||{})[day]||{})[k]||{};
   return Math.max(Object.entries(e).filter(([dv])=>!(day===CLEAR_DAY&&k!=='chess')||dv.endsWith(CLEAR_TAG)).reduce((a,[,n])=>a+n,0),loggedToday(k)); };
 const goalFor=k=>k==='read'?rmGoal():(k==='words'||k==='paintings')?((ACT.goals||{})[k]||1):1;
 function bump(k,n){
   const day=dayKey(), X=ACT.x||(ACT.x={}), e=X[day]||(X[day]={}), m=e[k]||(e[k]={}), dv=DEV+(day===CLEAR_DAY&&Date.now()>CLEAR_TO?CLEAR_TAG:'');
-  m[dv]=(m[dv]||0)+(n||1); ACT.upd=Date.now(); actStore(); actDirty=true;
+  m[dv]=(m[dv]||0)+(n||1); ACT.upd=Date.now(); actStore(); actDirty=true; pushActSoon();
 }
 // the look: 'auto' follows the device, or always light or always dark; kept with the activity, so it syncs
 // 'sun': light from sunrise to sunset, dark the rest of the day
@@ -8665,11 +8676,13 @@ setInterval(()=>{
 async function pushAct(){ if(!actDoc||!actDirty) return; actDirty=false; try{ await actDoc.set({d:ACT.d,x:ACT.x||{},goals:ACT.goals||{},goalsT:ACT.goalsT||0,theme:ACT.theme||'auto',themeT:ACT.themeT||0,upd:ACT.upd,v:2}); }catch(e){ actDirty=true; } }
 setInterval(pushAct,60000);
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) pushAct(); });
+addEventListener('pagehide',()=>{ pushAct(); Object.keys(exhT).forEach(exhWrite); });
 async function connectActivity(db,uid){
   try{
     const ref=db.doc('data/users/'+uid+'/activity'); const s=await ref.get();
     mergeAct(s.exists?s.data():null); actDoc=ref; actStore(); actDirty=true; pushAct();
-    ref.onSnapshot(sn=>{ const x=sn.exists?sn.data():null; if(!x||x.upd===ACT.upd) return; mergeAct(x); actStore(); if(view==='home') renderToday(); },()=>{});
+    ref.onSnapshot(sn=>{ const x=sn.exists?sn.data():null; if(!x||x.upd===ACT.upd&&!actAhead(x)) return;
+      const ahead=actAhead(x); mergeAct(x); actStore(); if(ahead){ actDirty=true; pushActSoon(); } if(view==='home') renderToday(); },()=>{});
     if(view==='home') renderToday();
   }catch(e){}
 }
@@ -9860,7 +9873,7 @@ function exhTake(sec,d){
   let remote=[]; try{ remote=d&&d.j?JSON.parse(d.j):[]; }catch(e){}
   const keys=new Set(remote.map(exhKey)), list=exhMerge(sec,remote);
   if(list.some(e=>!keys.has(exhKey(e)))) exhPush(sec);
-  updateReviewButtons();
+  updateReviewButtons(); if(view==='home') renderToday();
 }
 async function connectExHistory(db,uid){
   exhDb=db; exhUid=uid;
