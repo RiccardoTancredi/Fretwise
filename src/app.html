@@ -816,8 +816,9 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .pcap span{color:var(--muted);font-size:.9rem}
 .pcap a{color:var(--accent)}
 .pcredit{font-size:.74rem;color:var(--muted)} .pcredit a{color:inherit}
-.popts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;list-style:none;margin:0;padding:0}
-@media (max-width:560px){.popts{grid-template-columns:minmax(0,1fr)}}
+.popts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:8px;list-style:none;margin:0;padding:0}
+.popts li{display:flex}.popts .opt{align-items:center}.popts .opt kbd{margin-top:0}
+@media (max-width:560px){.popts{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}}
 .tier{display:inline-block;font-family:var(--font-mono);font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
 /* reference and exercise review */
 .theory-label{display:flex;align-items:center;border-left:1px solid var(--line);margin-left:4px;padding:0 8px 0 12px;color:var(--muted);font-family:var(--font-mono);font-size:.66rem;text-transform:uppercase;letter-spacing:.06em}
@@ -8824,11 +8825,14 @@ let P_PER=null;
 function pPeriods(){
   if(P_PER&&P_PER.data===PDATA) return P_PER;
   const own=x=>P_MV[(x.movement||'').toLowerCase()]||null, by=new Map(), mostOf=(m)=>{ let b=null,n=0; m.forEach((c,k)=>{ if(c>n){ b=k; n=c; } }); return b; };
-  (PDATA||[]).forEach(x=>{ const o=own(x); if(!o) return; const a=by.get(x.artist)||{p:new Map(),s:new Map()}; a.p.set(o[0],(a.p.get(o[0])||0)+1); if(o[1]) a.s.set(o[0]+'|'+o[1],(a.s.get(o[0]+'|'+o[1])||0)+1); by.set(x.artist,a); });
+  (PDATA||[]).forEach(x=>{ const o=own(x); if(!o) return; const a=by.get(x.artist)||{p:new Map(),s:new Map(),b:new Map()}; a.p.set(o[0],(a.p.get(o[0])||0)+1); if(o[1]) a.s.set(o[0]+'|'+o[1],(a.s.get(o[0]+'|'+o[1])||0)+1); else a.b.set(o[0],(a.b.get(o[0])||0)+1); by.set(x.artist,a); });
+  // "Post-Impressionism" is a style of its own, not only the umbrella: a painter gets one of its schools only if
+  // most of their labelled works are in it (one Night Café tagged Neo-impressionism must not make Van Gogh a pointillist)
+  const OWN_STYLE={post:1};
   const byYear=y=>y==null?'':y<1420?'got':y<1520?'ren':y<1600?'man':y<1720?'bar':y<1770?'roc':y<1800?'neo':'';
   const map=new Map();
   (PDATA||[]).forEach(x=>{ const o=own(x), a=by.get(x.artist); let p=o?o[0]:a?mostOf(a.p):byYear(x.year), sc=o?o[1]:'', src=o?'own':a?'artist':'year';
-    if(p&&!sc&&a){ let best='',n=0; a.s.forEach((c,k)=>{ const [pp,ss]=k.split('|'); if(pp===p&&c>n){ best=ss; n=c; } }); sc=best; }
+    if(p&&!sc&&a){ let best='',n=OWN_STYLE[p]?a.b.get(p)||0:0; a.s.forEach((c,k)=>{ const [pp,ss]=k.split('|'); if(pp===p&&c>n){ best=ss; n=c; } }); sc=best; }
     // "Sienese school" also names Siena's painters of the 1400s and after: those are Renaissance
     if(p==='got'&&x.year!=null&&x.year>=1430){ p='ren'; sc='flo'; }
     if(p) map.set(x.id,{p,s:sc,src}); });
