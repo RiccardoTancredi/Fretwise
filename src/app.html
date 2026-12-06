@@ -560,6 +560,15 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .varr2{font-style:normal;display:inline-block;transform:translateY(.1em);margin:0 .06em}
 .vsearch{width:100%;font:inherit;padding:10px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink)}
 .vlist .wopen span{text-align:right}
+.vlist .vlvst{font-style:normal;color:var(--warn);letter-spacing:1px;font-size:.8rem;margin-right:8px;white-space:nowrap}
+.vlvchip{color:var(--warn)}.vlvchip[aria-pressed="true"]{color:inherit}
+.vlvbox{padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.vlvh{font-weight:700;font-size:.92rem;margin-bottom:6px}
+.vlvon{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+@media (max-width:420px){.vlvon{grid-template-columns:minmax(0,1fr)}}
+.vlvc{display:flex;align-items:center;gap:8px;font-size:.9rem;cursor:pointer}
+.vlvc input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
+.vlvc .vlvst{color:var(--warn);letter-spacing:1px;white-space:nowrap}
 .wlist li.off{opacity:.55;border-left-color:var(--line)}
 .vtop{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .vlevel{display:inline-flex;gap:6px;align-items:center;margin-top:6px;padding:3px 10px;border-radius:999px;font-size:.85rem;font-weight:700;background:var(--surface-2);border:1px solid var(--line)}
@@ -6791,13 +6800,21 @@ function vTrainHtml(){
   h+=`<div class="hint">Each form has its own review: it comes back after 1, 3, 7, 30 and 90 days. 👎 brings it back in a few cards; 👍, or tapping the card again, counts it as known. Verbs, tenses and persons come at random.</div>`;
   return h;
 }
+// a verb's difficulty (0 to 3 stars), worked out once per language
+const V_LVC={}; const vLv=v=>{ const k=VL+'|'+v.inf; return k in V_LVC?V_LVC[k]:(V_LVC[k]=vLevel(v)); };
+const vStars3=n=>n?'★'.repeat(n)+'☆'.repeat(3-n):'☆☆☆';
 function vListHtml(){
-  const f=VBV.f||'all', q=vLoose(vNorm(VBV.q||'')), ok=v=>f==='all'||(f==='on')===vActive(v);
+  const f=VBV.f||'all', lf=VBV.lv==null?'all':VBV.lv, q=vLoose(vNorm(VBV.q||'')), ok=v=>(f==='all'||(f==='on')===vActive(v))&&(lf==='all'||vLv(v)===lf);
   const rows=VERBS.filter(v=>ok(v)&&(!q||vLoose(v.inf).indexOf(q)>=0||vLoose(v.it.toLowerCase()).indexOf(q)>=0));
+  const of=n=>VERBS.filter(v=>vLv(v)===n);
   let h=vTabsHtml();
+  // train by difficulty: one box per level turns all its verbs on or off (a dash when only some are on)
+  h+=`<div class="vlvbox"><div class="vlvh">Train by difficulty</div><div class="vlvon">${[0,1,2,3].map(n=>{ const vs=of(n), on=vs.filter(vActive).length;
+    return vs.length?`<label class="vlvc" title="${V_LEVEL[n]}"><input type="checkbox" data-vblvon="${n}" ${on===vs.length?'checked':''} ${on&&on<vs.length?'data-mixed':''}><span class="vlvst">${vStars3(n)}</span><span>${V_LEVEL[n]} · ${on===vs.length?vs.length:on+'/'+vs.length}</span></label>`:''; }).join('')}</div></div>`;
   h+=`<input id="vbSearch" class="vsearch" type="search" value="${esc(VBV.q||'')}" placeholder="Search verbs…" aria-label="Search verbs" autocomplete="off">`;
   h+=`<div class="chips" role="group" aria-label="Show">${[['all','All verbs',VERBS.length],['on','Active',VERBS.filter(vActive).length],['off','Turned off',VERBS.filter(v=>!vActive(v)).length]].map(o=>`<button type="button" class="chip" data-vbf="${o[0]}" aria-pressed="${f===o[0]}">${o[1]} · ${o[2]}</button>`).join('')}</div>`;
-  h+=rows.length?`<ul class="wlist vlist">${rows.map(v=>`<li class="tap ${vActive(v)?'na':'off'}"><button type="button" class="wopen" data-vbverb="${v.inf}"><b>${esc(v.inf)}</b><span>${esc(v.it)}</span></button></li>`).join('')}</ul>`:'<div class="hint">No verbs here.</div>';
+  h+=`<div class="chips" role="group" aria-label="Difficulty">${[['all','Any difficulty',VERBS.length]].concat([0,1,2,3].map(n=>[n,vStars3(n),of(n).length])).filter(o=>o[2]).map(o=>`<button type="button" class="chip${o[0]==='all'?'':' vlvchip'}" data-vblv="${o[0]}" aria-pressed="${lf===o[0]}" ${o[0]==='all'?'':`aria-label="${V_LEVEL[o[0]]}" title="${V_LEVEL[o[0]]}"`}>${o[1]} · ${o[2]}</button>`).join('')}</div>`;
+  h+=rows.length?`<ul class="wlist vlist">${rows.map(v=>`<li class="tap ${vActive(v)?'na':'off'}"><button type="button" class="wopen" data-vbverb="${v.inf}"><b>${esc(v.inf)}</b><span><i class="vlvst" aria-label="${V_LEVEL[vLv(v)]}">${vStars3(vLv(v))}</i>${esc(v.it)}</span></button></li>`).join('')}</ul>`:'<div class="hint">No verbs here.</div>';
   h+=`<div class="hint">The ${VERBS.length} most common verbs to start with; more can be added.</div>`;
   return h;
 }
@@ -7199,6 +7216,7 @@ function verbsHtml(){
 }
 function verbsAfterRender(){
   if(VBV.tab==='train'){ const c=document.querySelector('[data-vbtap]'); if(c) c.focus({preventScroll:true}); }
+  document.querySelectorAll('#vjbody [data-mixed]').forEach(x=>{ x.indeterminate=true; });
   if(VBV.tab==='verb'&&VBV.scroll){ const s=$('vsec-'+VBV.scroll); VBV.scroll=null; if(s) s.scrollIntoView({block:'start'}); }
 }
 function vSettingsHtml(){
@@ -7223,6 +7241,7 @@ function vClick(e){
   let b;
   if((b=g('[data-vbtab]'))){ vGoTab(b.dataset.vbtab); return true; }
   if((b=g('[data-vbf]'))){ VBV.f=b.dataset.vbf; renderConj(); return true; }
+  if((b=g('[data-vblv]'))){ const x=b.dataset.vblv; VBV.lv=x==='all'?'all':+x; renderConj(); return true; }
   if((b=g('[data-vbverb]'))){ openVerb(b.dataset.vbverb,null,null,'verbs'); scrollTo(0,0); return true; }
   if((b=g('[data-vbflip]'))){ vFlip(+b.dataset.vbflip); return true; }
   if((b=g('[data-vbhist]'))){ const {v,tid,p}=vParse(b.dataset.vbhist); openVerb(v.inf,tid,p,'hist'); return true; }
@@ -7258,6 +7277,7 @@ $('vjbody').addEventListener('input',e=>{
 $('vjbody').addEventListener('keydown',e=>{ if(e.target.matches&&e.target.matches('[data-vbtap]')&&(e.key===' '||e.key==='Enter')){ e.preventDefault(); vTap(); } });
 $('vjbody').addEventListener('change',e=>{
   const fo=e.target.closest('[data-vbfon]'); if(fo){ favSet(VB.foff,fo.dataset.vbfon,!fo.checked); vSave(); vRecheck(); renderConj(); return; }
+  const lc=e.target.closest('[data-vblvon]'); if(lc){ const n=+lc.dataset.vblvon; VERBS.filter(v=>vLv(v)===n).forEach(v=>favSet(VB.off,vVKey(v),!lc.checked)); vSave(); vRecheck(); renderConj(); return; }
   const c=e.target.closest('[data-vbon]'); if(!c) return; favSet(VB.off,c.dataset.vbon,!c.checked); vSave(); vRecheck(); renderConj(); });
 // the card on screen goes if its verb or tense was just taken out of training (unless already answered)
 function vRecheck(){ if(VT&&VT.phase!=='done'&&vItems().indexOf(VT.k)<0) VT=null; }
