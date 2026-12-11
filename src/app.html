@@ -560,6 +560,15 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .varr2{font-style:normal;display:inline-block;transform:translateY(.1em);margin:0 .06em}
 .vsearch{width:100%;font:inherit;padding:10px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink)}
 .vlist .wopen span{text-align:right}
+.vrule{border:1px solid var(--line);border-radius:14px;background:var(--surface-2);padding:10px 14px;margin:10px 0}
+.vrule summary{font-weight:700;cursor:pointer}
+.vrule p,.vrule li{line-height:1.5}.vrule ul{padding-left:20px;margin:6px 0}.vrule li{margin:4px 0}
+.vrt{margin:14px 0 4px;font-size:.95rem}
+.vendt{border-collapse:collapse;font-size:.92rem;min-width:100%}.vendt th,.vendt td{padding:4px 10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+.vendt thead th{font-weight:600;color:var(--muted)}.vendt tbody th{font-weight:500;color:var(--muted)}.vendt b{color:var(--accent)}
+.queue{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:.88rem;color:var(--muted);margin:-4px 2px 10px}
+.queue b{color:var(--ink)}
+.rnewc{font-size:.75rem;font-weight:700;color:var(--accent)}
 .vlist .vlvst{font-style:normal;color:var(--warn);letter-spacing:1px;font-size:.8rem;margin-right:8px;white-space:nowrap}
 .vlvchip{color:var(--warn)}.vlvchip[aria-pressed="true"]{color:inherit}
 .vlvbox{padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
@@ -701,6 +710,7 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .rsongnote{margin-top:12px;padding:10px 12px;border:1px dashed var(--line);border-radius:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;font-size:.95rem}
 .rsongnt{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--muted)} .rsongnt svg{width:18px;height:18px}
 .rsongs{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.rivtunes{display:flex;flex-direction:column;gap:8px;margin:6px 0}
 .rsongrow{border:1px solid var(--line);border-radius:14px;background:var(--surface-2);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
 .rsonghead{font-family:var(--font-display);font-size:1.02rem} .rsonghead b{font-family:var(--font-mono);margin-right:4px}
 .rsongdir{display:flex;align-items:baseline;gap:10px} .rsongdir .btn{flex:none;min-width:84px} .rsongdir span{font-size:.92rem;color:var(--muted);line-height:1.4} .rsongdir span b{color:var(--ink);font-weight:700}
@@ -3656,6 +3666,8 @@ const byId=lang=>{ const m=new Map(); ((WD[lang]&&WD[lang].rows)||[]).forEach(r=
 // a session's words: one dictionary, or several when it mixes them (langOf: word id -> dictionary)
 const sesMap=w=>w&&w.mix?new Map(LANGS.flatMap(l=>[...byId(l.id)])):byId(w?w.lang:WS.lang);
 const sesLang=(w,id)=>w&&w.mix?w.langOf[id]:w.lang;
+// what is left today in a deck: reviews due and new cards still to come
+const queueHtml=(due,left,max)=>`<div class="queue"><span><b class="mono">${due}</b> ${due===1?'review':'reviews'} due</span><span><b class="mono">${left}</b> of ${max} new left today</span></div>`;
 const startOfDay=t=>{ const d=new Date(t); d.setHours(0,0,0,0); return d.getTime(); };
 const learnedToday=lang=>{ const t0=startOfDay(Date.now()); return Object.values(WP.p[lang]||{}).filter(v=>(v.learned||0)>=t0).length; };
 const newLeft=lang=>Math.max(0,goalFor('words')-learnedToday(lang));
@@ -6891,6 +6903,10 @@ const V_ABOUT={
 // VB.off: verbs left out of training ({on, t}, like favourites); VB.days: Rome day -> {time: right or not}
 const V_KEY='fretwise.verbs';
 const V_SET_DEF={tenses:['pres','pret','impf','cond','fut','spres'],vos:true,goal:20,t:0};
+// new forms a day in each language (0: reviews only), counted from when each form was first seen
+const vNewMax=()=>VB.set.newDay==null?10:VB.set.newDay;
+const vNewToday=()=>{ const t0=startOfDay(Date.now()); return vItems().filter(k=>VB.p[k]&&(VB.p[k].f||0)>=t0).length; };
+const vNewLeft=()=>Math.max(0,vNewMax()-vNewToday());
 let VB={p:{},off:{},foff:{},hist:[],days:{},set:Object.assign({},V_SET_DEF),upd:0}, verbsDoc=null, vWriting=false, vAgain=false;
 // VBV: null (Words), or the open verbs screen: {tab:'train'|'verbs'|'hist'} or {tab:'verb', inf, g, open, back}
 let VBV=null, VT=null;
@@ -6953,10 +6969,11 @@ const vDueCount=()=>{ const now=Date.now(); return vItems().filter(k=>VB.p[k]&&V
 function vPick(){
   const items=vItems(); if(!items.length) return null;
   const now=Date.now(), recent=VB.hist.slice(-4).map(h=>h.k), rnd=x=>x[Math.floor(Math.random()*x.length)];
-  const due=items.filter(k=>VB.p[k]&&VB.p[k].due<=now&&recent.indexOf(k)<0), fresh=items.filter(k=>!VB.p[k]);
+  const due=items.filter(k=>VB.p[k]&&VB.p[k].due<=now&&recent.indexOf(k)<0), fresh=vNewLeft()>0?items.filter(k=>!VB.p[k]):[];
   const missed=due.filter(k=>!VB.p[k].b);
+  // reviews first; today's new forms once they are done (or only cards just seen are left)
   if(missed.length&&Math.random()<.5) return {k:rnd(missed)};
-  if(due.length&&(!fresh.length||Math.random()<.5)) return {k:rnd(due)};
+  if(due.length) return {k:rnd(due)};
   if(fresh.length) return {k:rnd(fresh)};
   const pool=items.filter(k=>recent.indexOf(k)<0); return {k:rnd(pool.length?pool:items),practice:true};
 }
@@ -6968,7 +6985,7 @@ const vSayForm=(pron,form)=>VL==='fr'&&pron==='je'&&/^[aeiouyhâàéèêîôû]/
 function vNew(){ const it=vPick(); if(!it){ VT=null; return; } const x=vParse(it.k); VT={k:it.k,lang:VL,practice:!!it.practice,phase:'ask',pron:vPron(x.tid,x.p)}; }
 // a right answer moves a due form up a box; a wrong one brings it back in a few questions
 function vApply(had,ok,now){
-  const v=Object.assign({b:0,n:0,ok:0,due:0},had||{}); v.n++; v.last=now; v.r=ok?1:0;
+  const v=Object.assign({b:0,n:0,ok:0,due:0},had||{}); v.n++; v.last=now; v.r=ok?1:0; if(!had) v.f=now;   // f: first seen, for the new cards a day
   if(ok){ v.ok++; if(!had||v.due<=now){ v.b=Math.min(SRS_DAYS.length-1,v.b+1); v.due=startOfDay(now)+SRS_DAYS[v.b]*DAY; } }
   else{ v.b=0; v.due=now; }
   return v;
@@ -7087,19 +7104,20 @@ function vGoTab(tab){
   VBV={tab}; renderConj(); scrollTo(0,0);
 }
 function vTabsHtml(){
-  return `<div class="vhead"><div class="chips" role="tablist" aria-label="Verbs">${[['train','Train'],['verbs','Verbs'],['hist','History']].map(o=>`<button type="button" class="chip" role="tab" data-vbtab="${o[0]}" aria-selected="${VBV.tab===o[0]}" aria-pressed="${VBV.tab===o[0]}">${o[1]}</button>`).join('')}</div><button type="button" class="btn quiet sm" data-vbact="close">Languages</button></div>`;
+  return `<div class="vhead"><div class="chips" role="tablist" aria-label="Verbs">${[['train','Train'],['verbs','Verbs'],['rules','Rules'],['hist','History']].map(o=>`<button type="button" class="chip" role="tab" data-vbtab="${o[0]}" aria-selected="${VBV.tab===o[0]}" aria-pressed="${VBV.tab===o[0]}">${o[1]}</button>`).join('')}</div><button type="button" class="btn quiet sm" data-vbact="close">Languages</button></div>`;
 }
 // a covered card: say the form out loud, tap to see it, tap again for the next one, up to the daily goal
 function vTrainHtml(){
   const goal=vGoal(), n=vToday(); let h=vTabsHtml();
   h+=`<div class="vgoal"><div class="vbar"><i style="width:${Math.min(100,Math.round(n/goal*100))}%"></i></div><div class="vgl"><span>Daily goal</span><span class="mono">${n} / ${goal}</span></div></div>`;
+  h+=queueHtml(vDueCount(),vNewLeft(),vNewMax());
   if(VBV.celebrate||n>=goal&&V_CONT[VL]!==romeDay()&&!(VT&&VT.phase==='shown')) return h+vGoalHtml(!!VBV.celebrate);
   if(!VT) return h+`<div class="hint">Nothing to practise: turn on at least one verb and one tense (Verbs tab and Settings).</div>`;
   const {v,tid,p}=vParse(VT.k), t=V_T[tid], shown=VT.phase==='shown';
   h+=`<div class="wcard vcard vtap" role="button" tabindex="0" data-vbtap aria-label="${shown?'Next form':'Show the answer'}"><div class="vit">${esc(v.it)}</div><div class="vinf">${esc(v.inf)}</div>${vTenseChips(t)}<div class="vperson">${esc(VT.pron||V_PERSONS[p])}</div>`
     +(shown?`<div class="vans">${vFormHtml(v,tid,p)}</div><div class="vcstars" title="How well you know this form">${vStarsHtml(VB.p[VT.k]?VB.p[VT.k].b:0)}</div><div class="vjudge"><button type="button" class="vno" data-vbact="missed" aria-label="I didn’t know it" title="I didn’t know it">${V_ICON.down}</button><button type="button" class="vyes" data-vbact="knew" aria-label="I knew it" title="I knew it">${V_ICON.up}</button></div>`:`<div class="vblank">${tid==='impn'?'<span>no</span>':''}<i></i></div><div class="hint">Say it out loud, then tap to show the answer</div>`)+`</div>`;
   h+=`<div class="vtools"><button type="button" class="btn" data-vbact="hist" aria-label="History" title="History">${V_ICON.hist}</button><button type="button" class="btn" data-vbact="book" aria-label="Conjugation of ${esc(v.inf)}" title="Conjugation table">${V_ICON.book}</button>${vCanSay()?`<button type="button" class="btn" data-vbact="say" aria-label="Listen" title="${shown?'Listen to the answer':'Listen to the verb'}">${V_ICON.say}</button>`:''}</div>`;
-  if(VT.practice) h+=`<div class="hint">Nothing due right now, so this is practice: it doesn’t change your review schedule.</div>`;
+  if(VT.practice) h+=`<div class="hint">${vNewMax()&&vItems().some(k=>!VB.p[k])?`Today’s reviews are done and so are the ${vNewMax()} new forms`:'Nothing due right now'}, so this is practice: it doesn’t change your review schedule.</div>`;
   h+=`<div class="hint">Each form has its own review: it comes back after 1, 3, 7, 30 and 90 days. 👎 brings it back in a few cards; 👍, or tapping the card again, counts it as known. Verbs, tenses and persons come at random.</div>`;
   return h;
 }
@@ -7509,12 +7527,153 @@ function vHistHtml(){
   h+=`<div class="vlegend"><b>Stars show how far each form is from mastered, and when it comes back:</b>${[[0,'in a few cards'],[1,'tomorrow'],[2,'in 3 days'],[3,'in a week'],[4,'in a month'],[5,'in three months: mastered']].map(([b,t])=>`<div>${vStarsHtml(b)} <span>${t}</span></div>`).join('')}</div>`;
   return h;
 }
+/* ---------- the Rules tab: how the tenses are built, the regular endings, spelling and stem changes, the irregular groups ---------- */
+// sections: h (title), p (paragraphs or lists: a string is a paragraph, an array a list); 'ENDINGS' marks where the tables go
+const V_RULES={
+es:[
+ {h:'How every tense is built',p:[
+  'Three conjugations, by the infinitive’s ending: <b>-ar</b> (<i>hablar</i>), <b>-er</b> (<i>comer</i>), <b>-ir</b> (<i>vivir</i>). Take the ending off and you have the stem; the endings in the tables below go on it.',
+  ['<b>Futuro and condicional</b>: the whole infinitive plus the endings, the same for all three: <i>hablaré, comería, viviríamos</i>.',
+   '<b>Presente de subjuntivo</b>: the yo of the presente without its -o, with the “other” vowel: -ar verbs take -e, -er and -ir verbs take -a. <i>hablo → hable, como → coma</i>. An irregular yo carries over: <i>tengo → tenga, conozco → conozca, hago → haga</i>.',
+   '<b>Imperfecto de subjuntivo</b>: the ellos of the pretérito indefinido without -ron, plus -ra or -se: <i>hablaron → hablara / hablase, tuvieron → tuviera, dijeron → dijera</i>. Nosotros takes an accent: <i>habláramos</i>.',
+   '<b>Imperativo</b>: tú is the él of the presente (<i>habla, come</i>); vosotros is the infinitive with -d instead of -r (<i>hablad</i>); usted, nosotros, ustedes and every negative command come from the presente de subjuntivo (<i>hable, hablemos, no hables</i>).',
+   '<b>Compound tenses</b>: haber in the simple tense plus the participle in -ado / -ido: <i>he hablado, había comido, habría vivido</i>. <b>Progressives</b>: estar plus the gerund in -ando / -iendo: <i>estoy hablando</i>.',
+   '<b>Pretérito imperfecto</b>: only three irregular verbs in the whole language: <i>ser → era, ir → iba, ver → veía</i>.']]},
+ {h:'The regular endings',p:['ENDINGS']},
+ {h:'Spelling changes: the sound stays, the letter changes',p:[
+  'Spanish writes some sounds differently before e / i than before a / o / u. When an ending changes the vowel after the stem, the consonant is respelled so that it sounds the same. These are not irregularities, only spelling.',
+  ['<b>-car</b>: c → qu before e: <i>buscar → busqué, busque</i>',
+   '<b>-gar</b>: g → gu before e: <i>pagar → pagué, pague</i>',
+   '<b>-zar</b>: z → c before e: <i>empezar → empecé, empiece</i>',
+   '<b>-guar</b>: gu → gü before e: <i>averiguar → averigüé</i>',
+   '<b>-ger, -gir</b>: g → j before a, o: <i>coger → cojo, coja; elegir → elijo</i>',
+   '<b>-cer, -cir after a consonant</b>: c → z before a, o: <i>vencer → venzo, venza</i>',
+   '<b>-guir</b>: gu → g before a, o: <i>seguir → sigo, siga; distinguir → distingo</i>',
+   '<b>i → y between vowels</b>: an unstressed i between two vowels is written y: <i>leer → leyó, leyeron, leyendo; caer → cayó; oír → oyendo</i>',
+   '<b>-uir</b> (not -guir): a y comes in before every ending that doesn’t start with i: <i>construir → construyo, construyes, construya</i>, but <i>construimos</i>',
+   '<b>-iar, -uar</b>: some stress the i or the u, and write it with an accent: <i>enviar → envío, continuar → continúo</i>; others don’t: <i>cambiar → cambio, averiguar → averiguo</i>',
+   '<b>One syllable, no accent</b>: <i>vi, vio, fui, fue, dio</i>']]},
+ {h:'Stem changes in the presente',p:[
+  'In many verbs the stem’s vowel splits when it is stressed: <b>e → ie</b> (<i>pensar → pienso</i>), <b>o → ue</b> (<i>poder → puedo</i>); only <i>jugar</i> has <b>u → ue</b> (<i>juego</i>). In -ir verbs there is also <b>e → i</b> (<i>pedir → pido, servir, repetir, seguir, elegir</i>).',
+  ['<b>Where</b>: the four forms stressed on the stem, yo, tú, él and ellos of the presente and of the presente de subjuntivo, and the tú imperative (the “boot” of the table). Nosotros and vosotros keep the infinitive’s vowel: <i>pensamos, podéis</i>.',
+   '<b>-ir verbs, a second change</b>: e → i and o → u also where the ending has no stressed i: the pretérito’s él and ellos (<i>pidió, sintieron, durmió</i>), the gerund (<i>pidiendo, durmiendo</i>), the whole imperfecto de subjuntivo (<i>pidiera, durmiera</i>), and nosotros and vosotros of the presente de subjuntivo (<i>pidamos, durmáis</i>).',
+   '<b>No rule says which verbs change</b>: <i>pensar</i> does, <i>pesar</i> doesn’t. Learn it with the verb; dictionaries mark it (ie), (ue), (i).']]},
+ {h:'The irregular yo, and what it passes on',p:[
+  ['<b>-zco</b>: -cer and -cir after a vowel: <i>conocer → conozco, parecer → parezco, conducir → conduzco</i> (not <i>hacer, cocer, mecer</i>).',
+   '<b>-go</b>: <i>tener → tengo, venir → vengo, poner → pongo, salir → salgo, valer → valgo, hacer → hago, decir → digo, traer → traigo, caer → caigo, oír → oigo</i>, and the verbs built on them (<i>retener, suponer, contraer, distraer</i>).',
+   '<b>-oy</b>: <i>ser → soy, estar → estoy, dar → doy, ir → voy</i>. And <i>saber → sé, caber → quepo, ver → veo</i>.',
+   'The whole presente de subjuntivo is built on this yo: <i>conozca, tenga, salga, traiga, quepa</i> (but <i>sea, esté, dé, vaya, sepa</i>).']]},
+ {h:'Strong preterites',p:[
+  'A group of common verbs has its own stem in the pretérito indefinido, stressed on the stem, with the endings <b>-e, -iste, -o, -imos, -isteis, -ieron</b> and no accents:',
+  ['<i>tener → tuve, tuvo; estar → estuve; andar → anduve; haber → hube</i>',
+   '<i>poder → pude; poner → puse; saber → supe; caber → cupe</i>',
+   '<i>querer → quise; venir → vine; hacer → hice, hizo</i>',
+   'A stem ending in j loses the i of -ieron: <i>decir → dije, dijeron; traer → traje, trajeron</i>, and every verb in -ducir: <i>conducir → conduje, condujeron</i>.',
+   '<i>ser</i> and <i>ir</i> share one pretérito: <i>fui, fuiste, fue, fuimos, fuisteis, fueron</i>. <i>dar</i> takes the -er endings: <i>di, diste, dio</i>.'],
+  'The imperfecto de subjuntivo inherits the stem: <i>tuviera, pusiera, dijera, fuera</i>.']},
+ {h:'Irregular futures and conditionals',p:[
+  'The stem shortens, the endings stay regular, and both tenses share the stem:',
+  ['<b>The vowel drops</b>: <i>poder → podré, saber → sabré, caber → cabré, haber → habré, querer → querré</i>',
+   '<b>A d takes its place</b>: <i>tener → tendré, poner → pondré, venir → vendré, salir → saldré, valer → valdré</i>',
+   '<b>Shorter still</b>: <i>hacer → haré, decir → diré</i>',
+   'Verbs built on them follow: <i>retener → retendré, deshacer → desharé</i>']]},
+ {h:'Irregular participles and short imperatives',p:[
+  ['<b>Participles</b>: <i>abrir → abierto, cubrir → cubierto, decir → dicho, escribir → escrito, hacer → hecho, morir → muerto, poner → puesto, romper → roto, ver → visto, volver → vuelto, resolver → resuelto, disolver → disuelto</i>, and the verbs built on them (<i>describir → descrito, devolver → devuelto</i>).',
+   '<b>Short tú imperatives</b>: <i>decir → di, hacer → haz, ir → ve, poner → pon, salir → sal, ser → sé, tener → ten, venir → ven</i>.']]}
+],
+fr:[
+ {h:'How every tense is built',p:[
+  'Three groups: the <b>1st</b>, every verb in -er (<i>parler</i>), all regular but <i>aller</i>; the <b>2nd</b>, -ir verbs with -iss- (<i>finir, nous finissons</i>); the <b>3rd</b>, everything else (<i>partir, vendre, voir, prendre</i>), where most irregular verbs are.',
+  ['<b>Imparfait</b>: the stem of nous in the présent, without -ons, plus -ais, -ais, -ait, -ions, -iez, -aient: <i>nous finissons → je finissais, nous faisons → je faisais, nous buvons → je buvais</i>. Only <i>être</i> is irregular: <i>j’étais</i>.',
+   '<b>Futur and conditionnel</b>: the infinitive (without the last -e of -re verbs) plus -ai, -as, -a, -ons, -ez, -ont or -ais, -ais, -ait, -ions, -iez, -aient: <i>je parlerai, tu finirais, il vendra</i>.',
+   '<b>Subjonctif présent</b>: the stem of ils in the présent plus -e, -es, -e, -ions, -iez, -ent: <i>ils finissent → que je finisse</i>; nous and vous take the stem of nous: <i>qu’ils boivent, que nous buvions</i>.',
+   '<b>Passé simple</b>: in -ai for every -er verb (<i>je parlai</i>), in -is for the 2nd group and many of the 3rd (<i>je finis, je vendis</i>), in -us for many -oir and -re verbs (<i>je pus, je bus, je lus</i>), in -ins for <i>venir, tenir</i>.',
+   '<b>Subjonctif imparfait</b>: the tu of the passé simple plus -se: <i>tu parlas → que je parlasse, tu finis → que je finisse</i>; the il form has a circumflex: <i>qu’il parlât, qu’il fût</i>.',
+   '<b>Impératif</b>: tu, nous and vous of the présent without the pronoun; -er verbs drop the -s of tu: <i>parle, va</i> (but <i>vas-y, parles-en</i>).',
+   '<b>Compound tenses</b>: avoir or être plus the participle. <b>Être</b> goes with the verbs of coming and going, becoming and staying (<i>aller, venir, arriver, partir, entrer, sortir, monter, descendre, naître, mourir, rester, tomber, retourner</i> and their re- forms) and with every reflexive verb; the participle then agrees with the subject: <i>elle est partie, ils sont venus</i>.']]},
+ {h:'The regular endings',p:['ENDINGS']},
+ {h:'Spelling changes in -er verbs',p:[
+  'The endings are regular; the stem changes to keep its sound or to carry the stress. A “silent” ending is -e, -es, -ent, and the futur and conditionnel, whose -er- is barely said.',
+  ['<b>-cer</b>: c → ç before a, o: <i>commencer → nous commençons, je commençais</i>',
+   '<b>-ger</b>: g → ge before a, o: <i>manger → nous mangeons, il mangeait</i>',
+   '<b>e + consonant + -er</b> (<i>lever, mener, acheter, peser</i>): e → è before a silent ending: <i>je lève, ils achètent, je mènerai</i>',
+   '<b>-eler, -eter</b>: most double the consonant instead: <i>appeler → j’appelle, jeter → je jette</i>; a few take è: <i>acheter → j’achète, geler → il gèle</i>',
+   '<b>é + consonant + -er</b> (<i>préférer, espérer, répéter</i>): é → è before -e, -es, -ent: <i>je préfère, ils préfèrent</i>, but <i>nous préférons</i>',
+   '<b>-yer</b>: y → i before a silent e: <i>payer → je paie</i> (or <i>paye</i>), <i>envoyer → j’envoie, essuyer → j’essuie</i>; in -oyer and -uyer the change is required']]},
+ {h:'Patterns of the 3rd group',p:[
+  ['<b>-ir like partir</b> (<i>dormir, sentir, servir, sortir, mentir</i>): the singular drops the stem’s last consonant: <i>je pars, tu dors, il sert</i>, <i>nous partons</i>; participle in -i.',
+   '<b>-ir like ouvrir</b> (<i>offrir, couvrir, souffrir</i>): the présent takes the -er endings: <i>j’ouvre, tu offres</i>; participle <i>ouvert, offert</i>.',
+   '<b>-dre</b> (<i>vendre, attendre, répondre</i>): <i>je vends, il vend</i> (no -t), <i>nous vendons</i>. In -indre the d goes and -gn- comes in: <i>craindre → je crains, nous craignons; peindre, joindre</i>.',
+   '<b>-uire</b> (<i>conduire, construire, détruire, induire</i>): <i>je conduis, nous conduisons</i>, participle <i>conduit</i> (but <i>nuire → nui</i>).',
+   '<b>-aître</b> (<i>connaître, paraître</i>): <i>je connais, il connaît, nous connaissons</i>, participle <i>connu</i>.',
+   '<b>Two stems</b>: in <i>venir, tenir, prendre, boire, recevoir, devoir, vouloir, pouvoir, mourir</i> nous and vous have one stem and the others another: <i>je bois, nous buvons, ils boivent; je viens, nous venons, ils viennent</i>. The subjonctif follows: <i>que je boive, que nous buvions</i>.']]},
+ {h:'Irregular futures',p:[
+  'Only the stem changes, and the conditionnel shares it:',
+  ['<i>être → je serai, avoir → j’aurai, aller → j’irai, faire → je ferai</i>',
+   '<i>pouvoir → je pourrai, voir → je verrai, envoyer → j’enverrai, courir → je courrai, mourir → je mourrai</i>',
+   '<i>venir → je viendrai, tenir → je tiendrai, vouloir → je voudrai, valoir → je vaudrai, falloir → il faudra</i>',
+   '<i>savoir → je saurai, devoir → je devrai, recevoir → je recevrai</i>']]},
+ {h:'Irregular subjonctifs and participles',p:[
+  ['<b>Subjonctif</b> with a stem of its own: <i>être → que je sois, avoir → que j’aie, aller → que j’aille, faire → que je fasse, pouvoir → que je puisse, savoir → que je sache, vouloir → que je veuille, valoir → que je vaille, falloir → qu’il faille</i>.',
+   '<b>Participles</b>: -é for -er verbs, -i for most -ir (<i>fini, parti</i>), -u for many others (<i>vendu, voulu, pu, su, bu, lu, vu, venu, tenu, reçu, dû</i>); and <i>fait, dit, écrit, mis, pris, assis, ouvert, offert, mort, né, été, eu</i>.']]}
+],
+ca:[
+ {h:'How every tense is built',p:[
+  'Three conjugations: the <b>1st</b> in -ar (<i>cantar</i>); the <b>2nd</b> in -er and -re (<i>témer, perdre</i>); the <b>3rd</b> in -ir, mostly <b>inchoative</b>, with -eix- (<i>servir → serveixo</i>), a few <b>pure</b> (<i>dormir → dormo</i>).',
+  ['<b>Futur and condicional</b>: the infinitive (without the last -e of -re verbs) plus -é, -às, -à, -em, -eu, -an or -ia, -ies, -ia, -íem, -íeu, -ien: <i>cantaré, perdria, serviríem</i>.',
+   '<b>Passat perifràstic</b>, the past of everyday speech: <i>vaig, vas, va, vam, vau, van</i> plus the infinitive: <i>vaig cantar</i>. <i>Vares, vàrem, vàreu, varen</i> are correct too. The passat simple (<i>cantà</i>) is mostly written.',
+   '<b>Present de subjuntiu</b>: -i, -is, -i, -em, -eu, -in in the 1st and 2nd (<i>canti, temi</i>), -i, -is, -i, -im, -iu, -in in the 3rd (<i>serveixi, servim</i>).',
+   '<b>Imperfet de subjuntiu</b>: -és in the 1st and 2nd, -ís in the 3rd: <i>cantés, temés, servís</i>; verbs with -gu- keep it: <i>pogués, tingués</i>.',
+   '<b>Imperatiu</b>: tu is the ell of the present (<i>canta, tem, serveix</i>), vosaltres the vosaltres of the present (<i>canteu</i>); vostè, nosaltres and vostès come from the subjuntiu (<i>canti, cantem, cantin</i>).',
+   '<b>Compound tenses</b>: haver plus the participle in -at, -ut, -it: <i>he cantat, havia temut, hauria servit</i>.']]},
+ {h:'The regular endings',p:['ENDINGS']},
+ {h:'Spelling changes: the sound stays, the letter changes',p:[
+  'When the ending starts with e or i instead of a or o, the stem’s last consonant is respelled so that it sounds the same:',
+  ['<b>-car</b>: c → qu: <i>tocar → toqui, toquem</i>',
+   '<b>-gar</b>: g → gu: <i>pagar → pagui, paguem</i>',
+   '<b>-çar</b>: ç → c: <i>començar → comenci, comencem</i>',
+   '<b>-jar</b>: j → g: <i>menjar → mengi, mengem</i>',
+   '<b>-guar, -quar</b>: gu → gü, qu → qü: <i>averiguar → averigüi, adequar → adeqüi</i>',
+   'And the other way, before a and o: <b>g → j</b> (<i>fugir → fujo</i>), <b>c → ç</b> (<i>vèncer → venço</i>).',
+   '<b>The diaeresis</b>: after a vowel, an i that is its own syllable takes ï: <i>canviar → canviï, canviïs; copiar → copiï; crear → creï; continuar → continuï</i> (the subjuntiu and the imperative).']]},
+ {h:'Inchoative and pure -ir verbs',p:[
+  ['<b>Inchoative</b>, most -ir verbs: -eix- comes in the forms stressed on the stem, jo, tu, ell and ells of the present and of the subjuntiu and the tu imperative: <i>serveixo, serveixes, serveix, servim, serviu, serveixen</i> (in Valencian -ix- or -esc-).',
+   '<b>Pure</b>, without -eix-: <i>dormir, sortir, sentir, morir, collir, cosir, fugir, bullir, tossir, escopir, cobrir, obrir</i>. Some turn o into u when stressed: <i>sortir → surto, collir → cullo, cosir → cuso, tossir → tusso, escopir → escupo</i>.']]},
+ {h:'Verbs with -c and -gu-',p:[
+  'A group of common verbs ends the jo of the present in <b>-c</b>, and puts <b>-gu-</b> in the subjuntiu, the passat simple and the imperfet de subjuntiu, often in the participle too:',
+  ['<i>poder → puc, pugui, pogués, pogut; voler → vull, vulgui, volgués, volgut</i>',
+   '<i>tenir → tinc, tingui, tingut; venir → vinc, vingui, vingut; dir → dic, digui, dit</i>',
+   '<i>beure → bec, begui, begut; viure → visc, visqui, viscut; conèixer → conec, conegui, conegut</i>',
+   '<i>seure → sec, segui, segut; caure → caic, caigui, caigut; deure → dec, degui, degut; moure → moc, mogui, mogut; creure → crec, cregui, cregut; valer → valc, valgui, valgut</i>']]},
+ {h:'Irregular futures and participles',p:[
+  ['<b>Futures</b> (the condicional shares the stem): <i>fer → faré, tenir → tindré, venir → vindré, voler → voldré, valer → valdré, haver → hauré, anar → aniré</i>.',
+   '<b>Participles</b>: <i>fer → fet, dir → dit, escriure → escrit, obrir → obert, cobrir → cobert, oferir → ofert, morir → mort, prendre → pres, veure → vist, treure → tret, néixer → nascut, ser → estat</i> (or <i>sigut</i>).']]}
+]};
+// the model verb for each class in the endings tables
+const V_RULE_MODELS={es:[['ar','hablar','habl'],['er','comer','com'],['ir','vivir','viv']],fr:[['er','parler','parl'],['ir','finir','fin'],['re','vendre','vend']],
+  ca:[['ar','cantar','cant'],['er','témer','tem'],['ir','servir','serv'],['ir2','dormir','dorm']]};
+function vEndingsHtml(){
+  const M=V_RULE_MODELS[VL], E=V_L.end, nm=id=>(V_L.tenses.find(t=>t.id===id)||{name:id}).name, cell=(st,e)=>e==null?'—':esc(st)+'<b>'+esc(e)+'</b>';
+  const table=(id,f)=>`<h4 class="vrt">${esc(nm(id))}</h4><div class="tscroll"><table class="vendt"><thead><tr><th></th>${M.map(m=>`<th><i>${esc(m[1])}</i></th>`).join('')}</tr></thead><tbody>${V_L.persons.map((p,i)=>`<tr><th scope="row">${esc(p)}</th>${M.map(m=>`<td>${f(m,i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  let h=`<p>The model verb heads each column; the ending is in bold.${VL==='ca'?' <i>Perdre</i> and the other -re verbs take the endings of <i>témer</i>.':''}${VL==='fr'?' <i>Partir</i> and the other -ir verbs without -iss- follow the patterns of the 3rd group, below.':''}</p>`;
+  V_L.simple.forEach(id=>{ h+=table(id,(m,i)=>cell(m[2],E[m[0]][id][i])); });
+  ['fut','cond'].forEach(id=>{ h+=table(id,(m,i)=>cell(V_L.futBase(m[1]),V_L[id][i])); });
+  h+=table('imp',(m,i)=>V_L.impP.indexOf(i)<0?'—':cell(m[2],E[m[0]].imp[i]));
+  h+=`<div class="tscroll"><table class="vendt"><tbody><tr><th scope="row">Gerund</th>${M.map(m=>`<td>${cell(m[2],E[m[0]].ger)}</td>`).join('')}</tr><tr><th scope="row">Participle</th>${M.map(m=>`<td>${cell(m[2],E[m[0]].part)}</td>`).join('')}</tr></tbody></table></div>`;
+  return h;
+}
+function vRulesHtml(){
+  let h=vTabsHtml()+`<div class="hint">How ${esc(V_L.en)} verbs work: how each tense is built, the regular endings, the spelling and stem changes, and the irregular groups. Training shows each form’s own rule under the answer; here they are all together.</div>`;
+  (V_RULES[VL]||[]).forEach((s,i)=>{ h+=`<details class="vrule"${i<2?' open':''}><summary>${esc(s.h)}</summary>${s.p.map(x=>x==='ENDINGS'?vEndingsHtml():Array.isArray(x)?`<ul>${x.map(y=>`<li>${y}</li>`).join('')}</ul>`:`<p>${x}</p>`).join('')}</details>`; });
+  return h;
+}
 function verbsHtml(){
   const eb=$('vjeyebrow'), pr=$('vjprompt'), sc=$('vjscore'); sc.textContent='';
   eb.textContent='Conjugate · '+V_L.name;
   if(VBV.tab==='verb'){ pr.textContent=VBV.inf; return vVerbHtml(); }
   if(VBV.tab==='verbs'){ pr.textContent='Verbs'; return vListHtml(); }
   if(VBV.tab==='hist'){ pr.textContent='History'; return vHistHtml(); }
+  if(VBV.tab==='rules'){ pr.textContent='Rules'; return vRulesHtml(); }
   pr.innerHTML=`${V_CAT} Conjugate ${V_FLAGS[VL]}`; if(!VT||VT.lang!==VL) vNew(); return vTrainHtml();
 }
 function verbsAfterRender(){
@@ -7531,6 +7690,7 @@ function vSettingsHtml(){
   const vs=vCanSay()?vRankedVoices():[];
   if(vs.length){ const want=(s.voice||{})[VL]||'', auto=vs[0];
     h+=`<div class="field"><span class="fl">Voice</span><div class="vvoice"><select data-vbvoice aria-label="Voice for ${esc(V_L.en)}"><option value="">Best available: ${esc(auto.name)}</option>${vs.map(x=>`<option value="${esc(x.name)}" ${x.name===want?'selected':''}>${esc(x.name)} · ${esc(x.lang)}</option>`).join('')}</select><button type="button" class="btn sm" data-vbvoicetest aria-label="Listen to this voice">${V_ICON.say}</button></div><div class="hint">Each device has its own voices. On a Mac the most natural ones are marked Premium or Enhanced: download them in System Settings › Accessibility › Spoken Content › System voice › Manage Voices, then reload this page.</div></div>`; }
+  h+=`<div class="field"><span class="fl">New forms a day, in each language</span><div class="chips">${[0,5,10,20,30].map(n=>`<button type="button" class="chip mono" data-vbnew="${n}" aria-pressed="${vNewMax()===n}">${n}</button>`).join('')}</div><div class="hint">Reviews always come first; the new forms arrive once they are done. 0: reviews only.</div></div>`;
   h+=`<div class="field"><span class="fl">Daily goal in ${esc(V_L.en)}: forms a day</span><div class="chips">${[10,20,30,50].map(n=>`<button type="button" class="chip mono" data-vbgoal="${n}" aria-pressed="${vGoal()===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="200" inputmode="numeric" data-vbgoalin value="${[10,20,30,50].indexOf(vGoal())<0?vGoal():''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">Tenses chosen here are the ones Train asks; the tables always show them all.</div></div>`;
   return h;
 }
@@ -7621,8 +7781,9 @@ $('vjsettings').addEventListener('change',e=>{
   if(!VBV||!e.target.matches('[data-vbgoalin]')||!+e.target.value) return; vSetGoal(Math.max(1,Math.min(200,Math.round(+e.target.value)))); vSave(); renderConj(); });
 $('vjsettings').addEventListener('click',e=>{
   if(e.target.closest('[data-vbvoicetest]')){ const v=VERBS[0]; vSay(vForm(v,'pres',0)+', '+vForm(VERBS[3],'pret',2)); return; }
-  const t=e.target.closest('[data-vbtense],[data-vbgoal],[data-vbtall],[data-vbsayset]'); if(!t||!VBV) return; const st=VB.set;
-  if(t.dataset.vbsayset) vSetSay(t.dataset.vbsayset==='1');
+  const t=e.target.closest('[data-vbtense],[data-vbgoal],[data-vbtall],[data-vbsayset],[data-vbnew]'); if(!t||!VBV) return; const st=VB.set;
+  if(t.dataset.vbnew!=null){ st.newDay=+t.dataset.vbnew; if(VT&&VT.phase==='ask'&&!VB.p[VT.k]&&!vNewLeft()) VT=null; if(!VT&&VBV.tab==='train') vNew(); }
+  else if(t.dataset.vbsayset) vSetSay(t.dataset.vbsayset==='1');
   else if(t.dataset.vbtall) vSetTen(t.dataset.vbtall==='all'?V_TENSES.map(x=>x.id):V_L.def.slice());
   else if(t.dataset.vbtense){ const ten=vTen().slice(), i=ten.indexOf(t.dataset.vbtense); if(i>=0) ten.splice(i,1); else ten.push(t.dataset.vbtense); vSetTen(ten); }
   else vSetGoal(+t.dataset.vbgoal);
@@ -8232,20 +8393,26 @@ const rmEarSet=id=>RM_SET[id].kind==='ear';
 function rmItems(mode){
   mode=mode||RM.set.mode; const cl=RM.set.clefs, out=[];
   RM_SETS.forEach(s=>{ if(RM.set.sets.indexOf(s.id)<0||(s.kind==='ear')!==(mode==='ear')) return;
-    rmSetKeys(s.id).forEach(k=>{ if(s.kind==='theory'&&!RM.learn[k.split('|')[1]]&&!RM.p[k]) return; const c=rmClefOf(k); if(!c||cl.indexOf(c)>=0) out.push(k); }); });
+    rmSetKeys(s.id).forEach(k=>{ if(s.kind==='theory'&&!RM.learn[k.split('|')[1]]&&!RM.p[k]) return;
+      if(s.kind==='ear'&&(s.how==='up'||s.how==='down')&&!RM.p[k]&&!RM.learn['iv|'+k.split('|')[2]+'|'+s.how]) return; const c=rmClefOf(k); if(!c||cl.indexOf(c)>=0) out.push(k); }); });
   return out;
 }
 const rmDueCount=mode=>{ const now=Date.now(); return rmItems(mode).filter(k=>RM.p[k]&&RM.p[k].due<=now).length; };
 // the level a set belongs to: both note sets first, then the chord levels in order; ear sets in their order
 const rmLevel=id=>RM_SET[id].kind==='note'||RM_SET[id].kind==='theory'?0:RM_SET[id].kind==='key'?8:+id.slice(1);
-// next card: a missed one now and then, cards due, and new ones from the lowest level still to learn
+// new cards a day, for reading and for ear training each (0: reviews only); counted from when each card was first seen
+const RM_NEWS=[0,5,10,20,30], rmNewMax=()=>RM.set.newDay==null?10:RM.set.newDay;
+const rmNewToday=mode=>{ const t0=startOfDay(Date.now()); return rmItems(mode).filter(k=>RM.p[k]&&(RM.p[k].f||0)>=t0).length; };
+const rmNewLeft=mode=>Math.max(0,rmNewMax()-rmNewToday(mode));
+// next card: reviews first (a missed one now and then), then today's new ones from the lowest level still to learn
+// (also while the only reviews left are cards just seen); with none of either, practice
 function rmPick(){
   const items=rmItems(); if(!items.length) return null;
   const now=Date.now(), recent=RM.hist.slice(-4).map(h=>h.k), rnd=x=>x[Math.floor(Math.random()*x.length)];
-  const due=items.filter(k=>RM.p[k]&&RM.p[k].due<=now&&recent.indexOf(k)<0), fresh=items.filter(k=>!RM.p[k]);
+  const due=items.filter(k=>RM.p[k]&&RM.p[k].due<=now&&recent.indexOf(k)<0), fresh=rmNewLeft()>0?items.filter(k=>!RM.p[k]):[];
   const missed=due.filter(k=>!RM.p[k].b);
   if(missed.length&&Math.random()<.5) return {k:rnd(missed)};
-  if(due.length&&(!fresh.length||Math.random()<.5)) return {k:rnd(due)};
+  if(due.length) return {k:rnd(due)};
   if(fresh.length){ const lv=Math.min(...fresh.map(k=>rmLevel(RM_KEYSET.get(k)))); return {k:rnd(fresh.filter(k=>rmLevel(RM_KEYSET.get(k))===lv))}; }
   const pool=items.filter(k=>recent.indexOf(k)<0); return {k:rnd(pool.length?pool:items),practice:true};
 }
@@ -8443,13 +8610,14 @@ function rmPlayHtml(c,ex){
 const rmStaff=c=>rmStaffSvg(c.clef,c.ps,{range:RM_RANGE[c.kind],label:c.kind==='note'?'A note on the '+rmClefName(c.clef):'A chord on the '+rmClefName(c.clef),extra:RT&&RT.guess&&RT.k===c.k?RT.guess:null});
 function rmModeHtml(){
   const m=RM.set.mode, n=mode=>rmDueCount(mode);
-  return `<div class="chips rmode" role="group" aria-label="What to train">${[['read','Reading',RM_ICON.note],['ear','Ear training',RM_ICON.ear]].map(([id,l,ic])=>`<button type="button" class="chip" data-rmmode="${id}" aria-pressed="${m===id}">${ic} ${l}${n(id)?` <span class="rdue" title="${n(id)} due">${n(id)}</span>`:''}</button>`).join('')}</div>`;
+  return `<div class="chips rmode" role="group" aria-label="What to train">${[['read','Reading',RM_ICON.note],['ear','Ear training',RM_ICON.ear]].map(([id,l,ic])=>`<button type="button" class="chip" data-rmmode="${id}" aria-pressed="${m===id}">${ic} ${l}${n(id)?` <span class="rdue" title="${n(id)} reviews due">${n(id)}</span>`:''}${rmNewLeft(id)&&rmItems(id).some(k=>!RM.p[k])?` <span class="rnewc" title="${rmNewLeft(id)} new cards left today">+${rmNewLeft(id)}</span>`:''}</button>`).join('')}</div>`;
 }
 function rmTrainHtml(){
   const goal=rmGoal(), n=rmToday(); let h=rmTabsHtml()+rmModeHtml();
   h+=`<div class="vgoal"><div class="vbar"><i style="width:${Math.min(100,Math.round(n/goal*100))}%"></i></div><div class="vgl"><span>Daily goal</span><span class="mono">${n} / ${goal}</span></div></div>`;
+  h+=queueHtml(rmDueCount(),rmNewLeft(),rmNewMax());
   if(RM_CELEBRATE||n>=goal&&RM_CONT!==romeDay()&&!(RT&&RT.phase==='shown')) return h+rmGoalHtml();
-  if(!RT) return h+`<div class="hint">Nothing to practise: turn on at least one set of ${RM.set.mode==='ear'?'ear training cards':'cards'} in the Cards tab${RM.set.mode==='ear'?'':', and one clef in Settings'}.</div>`;
+  if(!RT) return h+(RM.set.mode==='ear'&&RM.set.sets.some(x=>x==='e1'||x==='e2')?`<div class="hint">The interval cards come in once each interval is learned: start with Intervals one by one.</div><div class="rplay"><button type="button" class="btn primary" data-rmivs>${RM_ICON.ear} Intervals one by one</button></div>`:`<div class="hint">Nothing to practise: turn on at least one set of ${RM.set.mode==='ear'?'ear training cards':'cards'} in the Cards tab${RM.set.mode==='ear'?'':', and one clef in Settings'}.</div>`);
   const c=rmCard(RT.k), shown=RT.phase==='shown', set=RM_SET[c.set];
   if(c.kind==='note'){
     const wrong=shown&&RT.pick!==c.answer;
@@ -8477,7 +8645,7 @@ function rmTrainHtml(){
       +(shown?rmAnswerHtml(c):`<div class="hint">Name the chord and its inversion, then tap to see it</div>`)+rmPlayHtml(c)
       +(shown?`<div class="vcstars" title="How well you know this card">${vStarsHtml(RM.p[RT.k]?RM.p[RT.k].b:0)}</div><div class="vjudge"><button type="button" class="vno" data-rmact="missed" aria-label="I didn’t know it" title="I didn’t know it">${V_ICON.down}</button><button type="button" class="vyes" data-rmact="knew" aria-label="I knew it" title="I knew it">${V_ICON.up}</button></div>`:'')+`</div>`;
   }
-  if(RT.practice) h+=`<div class="hint">Nothing due right now, so this is practice: it doesn’t change your review schedule.</div>`;
+  if(RT.practice) h+=`<div class="hint">${rmNewMax()&&rmItems().some(k=>!RM.p[k])?`Today’s reviews are done and so are the ${rmNewMax()} new cards`:'Nothing due right now'}, so this is practice: it doesn’t change your review schedule.</div>`;
   if(c.kind==='key') return h+`<div class="hint">${c.fixed?'Tap the key.':'Tap the chord, or press its number on a keyboard.'} After the answer the chord shows on the staff, in its key signature, to play. It comes back after 1, 3, 7, 30 and 90 days.</div>`;
   if(c.kind==='theory') return h+`<div class="hint">A question from the lessons you have done. Answer with the buttons, or the number keys 1–4; Enter goes on. It comes back after 1, 3, 7, 30 and 90 days, like the other cards.</div>`;
   h+=`<div class="hint">${c.kind==='note'?'Tap the note’s name, or press its letter on a keyboard. A wrong note shows up next to the right one, in red, and you hear both.'
@@ -8565,7 +8733,8 @@ function rmLearnHtml(){
   const now=Date.now(), next=RM_LESSONS.find(L=>!RM.learn[L.id]);
   RM_LESSONS.forEach(L=>{ if(L.part) h+=`</div><h3 class="rsethead">${esc(L.part)}</h3><div class="rlessons">`; const done=RM.learn[L.id], due=rmLessonKeys(L).filter(k=>RM.p[k]&&RM.p[k].due<=now).length;
     h+=`<button type="button" class="rlrow${done?' done':''}${L===next?' next':''}" data-rmlesson="${L.id}"><span class="rlnum">${done?V_TICK:L.n}</span><span class="rsettext"><b>${esc(L.title)}</b><small>${esc(L.sub)}</small>${done||L===next?`<small class="mono">${done?'Checked'+(due?` · ${due} ${due===1?'question':'questions'} due`:''):'Next to read'}</small>`:''}</span></button>`; });
-  h+=`</div><h3 class="rsethead">Ear training</h3><div class="rlessons"><button type="button" class="rlrow" data-rmsongs><span class="rlnum">${RM_ICON.ear}</span><span class="rsettext"><b>Songs for each interval</b><small>A tune that starts with each interval, going up and going down, to hear it in your head</small></span></button>`;
+  const ivDone=RM_IV_STEPS.filter(x=>rmIvLearned(x.id,x.dir)).length;
+  h+=`</div><h3 class="rsethead">Ear training</h3><div class="rlessons"><button type="button" class="rlrow${ivDone<RM_IV_STEPS.length?' next':' done'}" data-rmivs><span class="rlnum">${RM_ICON.ear}</span><span class="rsettext"><b>Intervals one by one</b><small>Each interval going up, then going down: listen, sing it with a tune, compare it with its neighbours, check yourself</small><small class="mono">${ivDone} of ${RM_IV_STEPS.length} learned</small></span></button><button type="button" class="rlrow" data-rmsongs><span class="rlnum">${RM_ICON.ear}</span><span class="rsettext"><b>Songs for each interval</b><small>A tune that starts with each interval, going up and going down, to hear it in your head</small></span></button>`;
   return h+'</div>';
 }
 function rmOpenSongs(){ subPush(); RMV={tab:'songs',back:RMV}; renderRead(); scrollTo(0,0); }
@@ -8575,6 +8744,106 @@ function rmSongsHtml(){
     h+=`<div class="rsongrow"><div class="rsonghead"><b>${esc(iv.id)}</b> ${esc(iv.name)}</div>`
       +['up','down'].map(d=>`<div class="rsongdir"><button type="button" class="btn sm" data-rmivplay="${iv.id}|${d}">▶ ${d==='up'?'Up':'Down'}</button><span>${(S[d]||[]).map(rmSongName).join(' · ')||'<i>—</i>'}</span></div>`).join('')+`</div>`; });
   return h+'</div>';
+}
+/* ---------- intervals one by one: listen, compare, check, then the interval comes in training ---------- */
+// the order: the clearest and most different first, the hardest to tell apart last; all going up, then all going down
+const RM_IV_ORDER=['P8','P5','P4','M3','m3','M2','m2','M6','m6','M7','m7','TT'];
+const RM_IV_STEPS=['up','down'].flatMap(dir=>RM_IV_ORDER.map(id=>({id,dir})));
+const RM_IV_FEEL={m2:'The smallest step: tense, the two notes almost rub.',M2:'An ordinary step of a scale: the next note up or down.',
+  m3:'Dark and soft: the bottom of a minor chord.',M3:'Bright and open: the bottom of a major chord.',P4:'Solid and firm, like a call to begin: many anthems and wedding marches open with it.',
+  TT:'Restless and unstable, exactly half an octave: it wants to move on.',P5:'Open and hollow, very stable: the power chord of a guitar.',
+  m6:'Wide and wistful: a major third turned upside down.',M6:'Wide and warm, sweet: a minor third turned upside down.',
+  m7:'Wide and unresolved: the seventh of a dominant chord, asking for more.',M7:'Almost an octave but sharp and tense: one semitone short of it.',P8:'The same note, higher or lower: the two blend into one.'};
+// the openings of the tunes that are out of copyright, to play next to the bare interval: notes (- a rest), beats, tempo
+const RM_TUNES={
+  'Frère Jacques':{n:'C4 D4 E4 C4 C4 D4 E4 C4',d:[1,1,1,1,1,1,1,1],bpm:110},
+  'Happy Birthday':{n:'G4 G4 A4 G4 C5 B4',d:[.75,.25,1,1,1,2],bpm:100},
+  'Silent Night':{n:'G4 A4 G4 E4',d:[1.5,.5,1,3],bpm:90},
+  'Mary Had a Little Lamb':{n:'E4 D4 C4 D4 E4 E4 E4',d:[1,1,1,1,1,1,2],bpm:110},
+  'The First Noel':{n:'E4 D4 C4 D4 E4 F4 G4',d:[.75,.25,1.5,.5,.5,.5,2],bpm:90},
+  'Greensleeves':{n:'A4 C5 D5 E5 F5 E5 D5',d:[1,2,1,1.5,.5,1,2],bpm:130},
+  'The Star-Spangled Banner':{n:'G4 E4 C4 E4 G4 C5',d:[.75,.25,1,1,1,2],bpm:90},
+  'When the Saints Go Marching In':{n:'C4 E4 F4 G4',d:[1,1,1,3],bpm:120},
+  'Symphony No. 5':{n:'- G4 G4 G4 E♭4',d:[.5,.5,.5,.5,3],bpm:100},
+  'Here Comes the Bride':{n:'C4 F4 F4 F4',d:[1,.75,.25,2.5],bpm:70},
+  'Amazing Grace':{n:'C4 F4 A4 F4 A4 G4 F4 D4 C4',d:[1,2,.5,.5,2,1,2,1,2],bpm:110},
+  'Auld Lang Syne':{n:'C4 F4 F4 F4 A4 G4 F4 G4 A4',d:[1,1.5,.5,1,1,1.5,.5,1,1],bpm:90},
+  'Eine kleine Nachtmusik':{n:'G4 - D4 G4 - D4 G4 D4 G4 B4 D5',d:[1,.5,.5,1,.5,.5,.5,.5,.5,.5,2],bpm:130},
+  'O Come, All Ye Faithful':{n:'G4 G4 D4 G4 A4 D4',d:[1,2,1,1,2,2],bpm:100},
+  'Twinkle, Twinkle, Little Star':{n:'C4 C4 G4 G4 A4 A4 G4',d:[1,1,1,1,1,1,2],bpm:110},
+  'The Entertainer':{n:'D4 D♯4 E4 C5 E4 C5 E4 C5',d:[.25,.25,.25,.5,.25,.5,.25,1.5],bpm:80},
+  'My Bonnie Lies over the Ocean':{n:'G3 E4 D4 C4 D4 C4 A3 G3 E3',d:[1,1.5,.5,1,1,1,1,1,2],bpm:110},
+  'Für Elise':{n:'E5 D♯5 E5 D♯5 E5 B4 D5 C5 A4',d:[.5,.5,.5,.5,.5,.5,.5,.5,1.5],bpm:130},
+  'Joy to the World':{n:'C5 B4 A4 G4 F4 E4 D4 C4',d:[1,.75,.25,1.5,.5,1,1,2],bpm:90}};
+function rmTune(t){
+  try{
+    if(!ensureAudio()) return;
+    if(RM.set.sound==='piano'&&!rmSampled){ const w=rmLoadPiano(); if(w){ w.then(()=>{ rmSampled=true; rmTune(t); }); return; } }
+    rmStop(); const b=60/t.bpm; let at=actx.currentTime+0.05;
+    t.n.split(' ').forEach((x,i)=>{ const d=t.d[i]*b; if(x!=='-') rmVoice(rmMidi(rmP(x)),at,1,Math.max(.15,d*.85),.3); at+=d; });
+  }catch(e){}
+}
+const rmIvKey=(id,dir)=>'iv|'+id+'|'+dir, rmIvLearned=(id,dir)=>!!RM.learn[rmIvKey(id,dir)];
+const rmIvDirName=dir=>dir==='up'?'going up':'going down';
+function rmOpenIvs(){ subPush(); RMV={tab:'ivs',back:RMV}; renderRead(); scrollTo(0,0); }
+function rmOpenIv(id,dir,replace){ const v={tab:'iv',id,dir,q:null}; if(replace) v.back=RMV.back; else{ subPush(); v.back=RMV; } RMV=v; renderRead(); scrollTo(0,0); }
+function rmIvsHtml(){
+  const done=RM_IV_STEPS.filter(x=>rmIvLearned(x.id,x.dir)).length, next=RM_IV_STEPS.find(x=>!rmIvLearned(x.id,x.dir));
+  let h=`<div class="vhead"><button type="button" class="btn quiet sm" data-rmact="back">‹ Back</button></div><div class="hint">One interval at a time, first going up, then going down: listen to it from several notes, with the start of a tune that opens on it, compare it with its neighbours, then check yourself with six questions. Five right and it starts coming in training. Intervals you have already practised in training stay there either way. ${done} of ${RM_IV_STEPS.length} learned.</div>`;
+  ['up','down'].forEach(dir=>{ h+=`<h3 class="rsethead">${dir==='up'?'Going up':'Going down'}</h3><div class="rlessons">`;
+    RM_IV_ORDER.forEach((id,i)=>{ const iv=RM_IVI[id], ok=rmIvLearned(id,dir), nx=next&&next.id===id&&next.dir===dir;
+      h+=`<button type="button" class="rlrow${ok?' done':''}${nx?' next':''}" data-rmiv="${id}|${dir}"><span class="rlnum">${ok?V_TICK:i+1}</span><span class="rsettext"><b>${esc(iv.name[0].toUpperCase()+iv.name.slice(1))}</b><small>${iv.s} ${iv.s===1?'semitone':'semitones'} · ${esc(rmIvDirName(dir))}</small>${nx?'<small class="mono">Next to learn</small>':''}</span></button>`; });
+    h+='</div>'; });
+  return h;
+}
+// the two notes of an interval from a root (C4 going up, C5 going down, or a random root)
+function rmIvPair(id,dir,rnd){ const iv=RM_IVI[id];
+  if(rnd){ const ex=rmEarExample({set:dir==='up'?'e1':'e2',ans:id},Math.random,id); return ex.ps; }
+  const c=rmP(dir==='up'?'C4':'C5'); return [c,rmUp(c,dir==='up'?iv.n:-iv.n,dir==='up'?iv.s:-iv.s)]; }
+// the check: six intervals among this one, its neighbours and those already learned in the same direction
+function rmIvQuiz(id,dir){
+  const s=RM_IVI[id].s, near=RM_IV.filter(x=>Math.abs(x.s-s)===1).map(x=>x.id), known=RM_IV_ORDER.filter(x=>x!==id&&rmIvLearned(x,dir)&&near.indexOf(x)<0);
+  // at least three answers: an interval with one neighbour (the octave, the minor second) gets one from the start of the order
+  const opts=[id,...near,...known.slice(-(3-near.length))].slice(0,4); RM_IV_ORDER.forEach(x=>{ if(opts.length<3&&opts.indexOf(x)<0) opts.push(x); });
+  opts.sort((a,b)=>RM_IVI[a].s-RM_IVI[b].s); const others=opts.filter(x=>x!==id), pick=x=>x[Math.floor(Math.random()*x.length)];
+  const list=Array.from({length:6},(_,i)=>{ const ans=i%2===0||!others.length?id:pick(others); return {ans,ps:rmIvPair(ans,dir,true)}; });
+  for(let i=list.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [list[i],list[j]]=[list[j],list[i]]; }
+  return {opts,list,i:0,picks:[]};
+}
+function rmIvHtml(){
+  const {id,dir}=RMV, iv=RM_IVI[id], pair=rmIvPair(id,dir), S=(RM_IV_SONGS[id]||{})[dir]||[], near=RM_IV.filter(x=>Math.abs(x.s-iv.s)===1), learned=rmIvLearned(id,dir);
+  const k=RM_IV_STEPS.findIndex(x=>x.id===id&&x.dir===dir), nx=RM_IV_STEPS[k+1];
+  let h=`<div class="vhead"><button type="button" class="btn quiet sm" data-rmact="back">‹ Back</button></div><article class="rlesson"><div class="rset">${RM_ICON.ear} Step ${k+1} of ${RM_IV_STEPS.length}${learned?' · learned':''}</div>`;
+  h+=`<p><b>${iv.s} ${iv.s===1?'semitone':'semitones'}</b>, ${esc(rmIvDirName(dir))}: from ${esc(rmNm(pair[0]))} to ${esc(rmNm(pair[1]))}. ${esc(RM_IV_FEEL[id])}</p>`;
+  h+=rmStaffSvg('t',pair,{label:iv.name+' '+rmIvDirName(dir)});
+  h+=`<h3 class="rcheck">Listen</h3><div class="rplay"><button type="button" class="btn" data-rmivp="fixed">▶ From ${esc(rmNm(pair[0]))}</button><button type="button" class="btn" data-rmivp="rnd">▶ From another note</button><button type="button" class="btn" data-rmivp="both">▶ Both together</button></div><div class="hint">Sing the two notes back, then sing the tune below over them.</div>`;
+  if(S.length) h+=`<h3 class="rcheck">Tunes that open with it</h3><div class="rivtunes">${S.map(t=>`<div class="rsongdir"><button type="button" class="btn sm" data-rmivtune="${esc(t[0])}">▶ ${RM_TUNES[t[0]]?'The opening':'The interval'}</button><span>${rmSongName(t)}</span></div>`).join('')}</div><div class="hint">The openings of the tunes out of copyright are played as they go; for the others you hear the bare interval, to sing the tune over it.</div>`;
+  h+=`<h3 class="rcheck">Next to its neighbours</h3><div class="rplay">${near.concat([iv]).sort((a,b)=>a.s-b.s).map(x=>`<button type="button" class="btn${x===iv?' primary':''}" data-rmivn="${x.id}">▶ ${esc(x.name)}</button>`).join('')}</div><div class="hint">One semitone apart: hear what changes.</div>`;
+  h+=`<h3 class="rcheck">Check yourself</h3>`;
+  const q=RMV.q;
+  if(!q) h+=`<div class="hint">Six intervals ${esc(rmIvDirName(dir))}, from different notes: is it this one, or one of its neighbours${RM_IV_ORDER.some(x=>x!==id&&rmIvLearned(x,dir))?' or one you have learned':''}? Five right and it comes in training.</div><div class="rplay"><button type="button" class="btn primary" data-rmivq="start">Start the check</button></div>`;
+  else if(q.i<q.list.length){ const cur=q.list[q.i], pk=q.picks[q.i];
+    h+=`<div class="rqq"><span class="rqn">${q.i+1}</span><span>Which interval is it?</span></div><div class="rplay"><button type="button" class="btn" data-rmivq="again">▶ Again</button></div>`
+      +`<div class="rqopts rqgrid" role="group" aria-label="Answers">${q.opts.map(o=>`<button type="button" class="ropt rqopt${pk!=null?(o===cur.ans?' good':o===pk?' bad':''):''}" data-rmivqa="${o}" ${pk!=null?'disabled':''}>${esc(RM_IVI[o].name)}</button>`).join('')}</div>`
+      +(pk!=null?`<div class="rplay"><button type="button" class="btn primary" data-rmivq="next">${q.i+1<q.list.length?'Next':'See how it went'}</button></div>`:''); }
+  else { const right=q.list.filter((x,i)=>q.picks[i]===x.ans).length, ok=right>=5;
+    h+=`<div class="rwhy ${ok?'ok':'no'}"><b>${right} of ${q.list.length} right.</b> ${ok?`The ${esc(iv.name)} ${esc(rmIvDirName(dir))} now comes in training, with the intervals you know.`:'Listen to it a few more times, with its tune, then try again.'}</div>`
+      +`<div class="rplay"><button type="button" class="btn${ok?' quiet':' primary'}" data-rmivq="start">Check again</button>${nx?`<button type="button" class="btn${ok?' primary':' quiet'}" data-rmiv="${nx.id}|${nx.dir}" data-replace>Next: ${esc(RM_IVI[nx.id].name)} ${esc(rmIvDirName(nx.dir))} ›</button>`:''}</div>`; }
+  return h+'</article>';
+}
+function rmIvClick(t){
+  const {id,dir}=RMV;
+  if(t.dataset.rmivp){ const w=t.dataset.rmivp, ps=rmIvPair(id,dir,w==='rnd'); rmPlay(ps,w==='both'?'block':'seq',0,false); return; }
+  if(t.dataset.rmivtune){ const tune=RM_TUNES[t.dataset.rmivtune]; if(tune) rmTune(tune); else rmPlay(rmIvPair(id,dir),'seq',0,false); return; }
+  if(t.dataset.rmivn){ rmPlay(rmIvPair(t.dataset.rmivn,dir),'seq',0,false); return; }
+  if(t.dataset.rmivqa){ const q=RMV.q; if(!q||q.picks[q.i]!=null) return; q.picks[q.i]=t.dataset.rmivqa; const cur=q.list[q.i];
+    if(q.picks[q.i]!==cur.ans){ rmPlay([cur.ps[0],rmUp(cur.ps[0],(dir==='up'?1:-1)*RM_IVI[q.picks[q.i]].n,(dir==='up'?1:-1)*RM_IVI[q.picks[q.i]].s)],'seq',0,false); rmPlay(cur.ps,'seq',2.1,false); }
+    if(q.picks.filter(x=>x!=null).length===q.list.length){ const right=q.list.filter((x,i)=>q.picks[i]===x.ans).length; if(right>=5&&!rmIvLearned(id,dir)){ RM.learn[rmIvKey(id,dir)]=Date.now(); rmSave(); } }
+    renderRead(); return; }
+  const a=t.dataset.rmivq;
+  if(a==='start'){ RMV.q=rmIvQuiz(id,dir); renderRead(); rmPlay(RMV.q.list[0].ps,'seq',0.2,false); }
+  else if(a==='again'&&RMV.q) rmPlay(RMV.q.list[RMV.q.i].ps,'seq',0,false);
+  else if(a==='next'&&RMV.q){ RMV.q.i++; renderRead(); if(RMV.q.i<RMV.q.list.length) rmPlay(RMV.q.list[RMV.q.i].ps,'seq',0.2,false); }
 }
 // an interval from C4 going up, or from C5 going down
 function rmIvPlay(id,dir){ const iv=RM_IVI[id]; if(!iv) return; const c=rmP(dir==='up'?'C4':'C5'), o=rmUp(c,dir==='up'?iv.n:-iv.n,dir==='up'?iv.s:-iv.s); rmPlay([c,o],'seq',0,false); }
@@ -8627,6 +8896,7 @@ function rmSettingsHtml(){
   return `<div class="field"><span class="fl">Clefs</span><div class="chips">${chip('rmclef','t',s.clefs.indexOf('t')>=0,'Treble')}${chip('rmclef','b',s.clefs.indexOf('b')>=0,'Bass')}</div><div class="hint">For the reading cards: chords come on both clefs, the note sets have one each.</div></div>`
     +`<div class="field"><span class="fl">Sound</span><div class="chips">${RM_SOUNDS.map(([id,l])=>chip('rmsound',id,s.sound===id,l)).join('')}<button type="button" class="btn sm" data-rmtest aria-label="Listen to this sound">${V_ICON.say}</button></div><div class="hint">The piano is the Salamander Grand Piano, a Yamaha grand recorded note by note by Alexander Holm (CC-BY 3.0); it downloads once, about 1.4 MB.</div></div>`
     +`<div class="field"><span class="fl">When a chord’s answer shows, play</span><select data-rmautosel aria-label="When a chord’s answer shows, play">${RM_AUTO.map(([v,l])=>`<option value="${v}" ${s.auto===v?'selected':''}>${l}</option>`).join('')}</select><div class="hint">The buttons on each card play the chord or the arpeggio at any time; the notes light up on the staff as they sound.</div></div>`
+    +`<div class="field"><span class="fl">New cards a day</span><div class="chips">${RM_NEWS.map(n=>chip('rmnew',n,rmNewMax()===n,n)).join('')}</div><div class="hint">For reading and for ear training each. Reviews always come first; the new cards arrive once they are done. 0: reviews only.</div></div>`
     +`<div class="field"><span class="fl">Daily goal: cards a day</span><div class="chips">${[10,20,30,50].map(n=>`<button type="button" class="chip mono" data-rmgoal="${n}" aria-pressed="${goal===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="300" inputmode="numeric" data-rmgoalin value="${[10,20,30,50].indexOf(goal)<0?goal:''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">Reading and ear training cards both count.</div></div>`;
 }
 function rmStatsHtml(){
@@ -8642,6 +8912,8 @@ function renderRead(){
   else if(RMV&&RMV.tab==='lesson'){ $('rmprompt').textContent=RM_LESSON[RMV.id].title; h=rmLessonHtml(); }
   else if(RMV&&RMV.tab==='learn'){ $('rmprompt').textContent='Learn'; h=rmLearnHtml(); }
   else if(RMV&&RMV.tab==='songs'){ $('rmprompt').textContent='Songs for each interval'; h=rmSongsHtml(); }
+  else if(RMV&&RMV.tab==='ivs'){ $('rmprompt').textContent='Intervals one by one'; h=rmIvsHtml(); }
+  else if(RMV&&RMV.tab==='iv'){ const iv=RM_IVI[RMV.id]; $('rmprompt').textContent=iv.name[0].toUpperCase()+iv.name.slice(1)+', '+rmIvDirName(RMV.dir); h=rmIvHtml(); }
   else if(RMV&&RMV.tab==='sets'){ $('rmprompt').textContent='Cards'; h=rmSetsHtml(); }
   else if(RMV&&RMV.tab==='hist'){ $('rmprompt').textContent='History'; h=rmHistHtml(); }
   else{ $('rmprompt').innerHTML=RM_ICON.note+' Read music'; if(!RT||rmItems().indexOf(RT.k)<0&&RT.phase!=='shown') rmNew(); h=rmTrainHtml(); }
@@ -8684,8 +8956,11 @@ function rmPlayBtn(how){
   rmPlay(ex.ps,how);
 }
 $('rmbody').addEventListener('click',e=>{
-  const t=e.target.closest('[data-rmtab],[data-rmmode],[data-rmact],[data-rmlet],[data-rmopt],[data-rmplay],[data-rmopen],[data-rmflip],[data-rmtap],[data-rmlesson],[data-rmans],[data-rmexp],[data-rmpractice],[data-rmcof],[data-rmsongs],[data-rmivplay]'); if(!t) return;
+  const t=e.target.closest('[data-rmtab],[data-rmmode],[data-rmact],[data-rmlet],[data-rmopt],[data-rmplay],[data-rmopen],[data-rmflip],[data-rmtap],[data-rmlesson],[data-rmans],[data-rmexp],[data-rmpractice],[data-rmcof],[data-rmsongs],[data-rmivplay],[data-rmivs],[data-rmiv],[data-rmivp],[data-rmivtune],[data-rmivn],[data-rmivq],[data-rmivqa]'); if(!t) return;
   if(t.hasAttribute('data-rmsongs')){ rmOpenSongs(); return; }
+  if(t.hasAttribute('data-rmivs')){ rmOpenIvs(); return; }
+  if(t.dataset.rmiv){ const [id,d]=t.dataset.rmiv.split('|'); rmOpenIv(id,d,t.hasAttribute('data-replace')); return; }
+  if(RMV&&RMV.tab==='iv'&&(t.dataset.rmivp||t.dataset.rmivtune||t.dataset.rmivn||t.dataset.rmivq||t.dataset.rmivqa)){ rmIvClick(t); return; }
   if(t.dataset.rmivplay){ const [id,d]=t.dataset.rmivplay.split('|'); rmIvPlay(id,d); return; }
   if(t.dataset.rmtab){ rmGoTab(t.dataset.rmtab); return; }
   if(t.dataset.rmlesson){ rmOpenLesson(t.dataset.rmlesson,t.hasAttribute('data-replace')); return; }
@@ -8714,7 +8989,8 @@ $('rmbody').addEventListener('change',e=>{
 });
 $('rmsettings').addEventListener('click',e=>{
   if(e.target.closest('[data-rmtest]')){ rmPlay(rmCard('c|0|maj|0|t').ps,'arp'); return; }
-  const t=e.target.closest('[data-rmclef],[data-rmsound],[data-rmauto],[data-rmgoal]'); if(!t) return; const s=RM.set;
+  const t=e.target.closest('[data-rmclef],[data-rmsound],[data-rmauto],[data-rmgoal],[data-rmnew]'); if(!t) return; const s=RM.set;
+  if(t.dataset.rmnew!=null){ s.newDay=+t.dataset.rmnew; s.t=Date.now(); rmSave(); if(RT&&RT.phase==='ask'&&!RM.p[RT.k]&&!rmNewLeft()) rmNew(); renderRead(); return; }
   if(t.dataset.rmclef){ const c=t.dataset.rmclef, i=s.clefs.indexOf(c); if(i>=0&&s.clefs.length>1) s.clefs=s.clefs.filter(x=>x!==c); else if(i<0) s.clefs=s.clefs.concat(c); if(RT&&RT.phase==='ask'&&rmItems().indexOf(RT.k)<0) RT=null; }
   else if(t.dataset.rmsound){ s.sound=t.dataset.rmsound; rmPlay(rmCard('c|0|maj|0|t').ps,'block'); }
   else if(t.dataset.rmauto) s.auto=t.dataset.rmauto;
