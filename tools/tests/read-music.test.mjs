@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 // the read music data block of the app is pure: run it on its own
 const src=await readFile(new URL('../../src/app.html',import.meta.url),'utf8');
 const a=src.indexOf('/* ---------- read music data'), b=src.indexOf('/* ---------- end of read music data ---------- */');
-const R=new Function(src.slice(a,b)+';return {RM_SETS,RM_SET,RM_KEYSET,RM_RANGE,RM_NX,RM_Y0,RM_IVI,RM_QI,rmSetKeys,rmCard,rmStaffSvg,rmLayout,rmStep,rmP,rmSci,rmMidi,rmEarExample,rmGuessPitch,rmNm,RM_LESSONS,RM_LESSON,rmEx,rmStaffRow,rmKeyAlt,RM_KEYS,RM_KSIG,RM_MAJ,RM_DIA3,RM_DIA7,RM_PROGS,RM_SCALES,rmProg,rmScale};')();
+const R=new Function(src.slice(a,b)+';return {RM_SETS,RM_SET,RM_KEYSET,RM_RANGE,RM_NX,RM_Y0,RM_IVI,RM_QI,rmSetKeys,rmCard,rmStaffSvg,rmLayout,rmStep,rmP,rmSci,rmMidi,rmEarExample,rmGuessPitch,rmNm,RM_LESSONS,RM_LESSON,rmEx,rmStaffRow,rmKeyAlt,RM_KEYS,RM_KSIG,RM_MAJ,RM_DIA3,RM_DIA7,RM_PROGS,RM_SCALES,rmProg,rmScale,rhMeter,rhParse,rhBuild,rhJudge,rhNewPattern,rhSvg,RH_SIMPLE,RH_COMPOUND,RH_METERS};')();
 const json=async f=>JSON.parse(await readFile(new URL('./fixtures/'+f,import.meta.url),'utf8'));
 
 test('the chords are the 1392 of the Anki deck: same symbol, name, inversion, clef, level and pitches',async()=>{
@@ -191,4 +191,30 @@ test('scales by ear: each scale has its steps, one letter each, from roots that 
     ex.ps.forEach((p,j)=>j&&assert.equal(R.rmStep(p)-R.rmStep(ex.ps[j-1]),1,id)); assert.ok(ex.ps.every(p=>Math.abs(p.a)<2),id+' '+R.rmSci(ex.ps[0]));
     assert.ok(m[0]>=57&&m[7]<=96);
   }
+});
+
+
+test('every rhythm card builds patterns that fill their bars exactly, in every meter it can be asked in',()=>{
+  const keys=[...R.RM_KEYSET.keys()].filter(k=>k[0]==='r'); assert.equal(keys.length,R.RH_SIMPLE.length+R.RH_COMPOUND.length+R.RH_METERS.o.length);
+  for(const k of keys){ const c=R.rmCard(k), rnd=seeded(k.length*7+1);
+    for(let i=0;i<40;i++){ const p=R.rhNewPattern(c,rnd); assert.ok(p,`${k}: no pattern`);
+      assert.equal(p.ev.reduce((a,e)=>a+e.d,0),p.len,`${k}: ${p.m.key} does not add up`); assert.ok(p.onsets.length>=2,k);
+      // nothing crosses a bar line
+      for(let b=1;b<p.bars;b++) assert.ok(p.starts.includes(b*p.m.bar),`${k}: a note across bar ${b}`);
+      if(c.cell) assert.ok(p.ev.length>0);
+      assert.match(R.rhSvg(p),/^<svg/); } }
+});
+
+test('rhythm patterns use the cells taught so far and include the one being learned',()=>{
+  const c=R.rmCard('r|s|ssss'), rnd=seeded(3);
+  for(let i=0;i<30;i++){ const p=R.rhNewPattern(c,rnd); assert.ok(p.ev.some(e=>e.v===16),'no sixteenths'); assert.ok(!p.ev.some(e=>e.trip||e.v===32),'a cell not yet taught'); }
+});
+
+test('taps: on time, a steady delay forgiven, a missed note and an extra tap',()=>{
+  const exp=[0,500,1000,1250,1500];
+  assert.ok(R.rhJudge(exp,exp,500).correct);
+  const late=R.rhJudge(exp,exp.map(t=>t+120),500); assert.ok(late.correct); assert.ok(Math.abs(late.off-120)<=5);
+  const miss=R.rhJudge(exp,[0,500,1250,1500],500); assert.deepEqual(miss.st,['ok','ok','missed','ok','ok']); assert.ok(!miss.correct);
+  const extra=R.rhJudge(exp,[0,250,500,1000,1250,1500],500); assert.equal(extra.extra.length,1); assert.ok(!extra.correct);
+  const sloppy=R.rhJudge(exp,[0,500,1000,1150,1500],500); assert.equal(sloppy.st[3],'early');
 });
