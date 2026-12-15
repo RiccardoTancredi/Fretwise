@@ -2428,17 +2428,25 @@ function makeTriadQ(){
 
 // voicings: movable grips, one note per string, as offsets in half steps from the lowest note (guitar only)
 const V_EXTRA={'7sus4':{id:'7sus4',sym:'7sus4',name:'dominant 7th sus4',t:[[0,'1',1],[5,'4',1],[7,'5',0],[10,'♭7',1]]},
-  '7s5':{id:'7s5',sym:'7♯5',name:'augmented 7th',t:[[0,'1',1],[4,'3',1],[8,'♯5',1],[10,'♭7',1]]}};
-const V_TUNE=[40,45,50,55,59,64];
-const V_QUAL={major:'maj',minor:'m',sus2:'sus2',sus4:'sus4',dom7:'7',min7:'m7',maj7:'maj7',dom7sus4:'7sus4',half_dim7:'m7b5',maj6:'6',min6:'m6',add9:'add9',dom9:'9',maj9:'maj9',min9:'m9',dom13:'13',dom7b9:'7b9',dom7s9:'7s9',dim:'dim',aug:'aug',dim7:'dim7',aug7:'7s5'};
-const V_SEV={maj7:{semi:[0,4,7,11],deg:['R','3','5','7']},dom7:{semi:[0,4,7,10],deg:['R','3','5','♭7']},min7:{semi:[0,3,7,10],deg:['R','♭3','5','♭7']},half_dim7:{semi:[0,3,6,10],deg:['R','♭3','♭5','♭7']},dim7:{semi:[0,3,6,9],deg:['R','♭3','♭5','𝄫7']}};
+  '7s5':{id:'7s5',sym:'7♯5',name:'augmented 7th',t:[[0,'1',1],[4,'3',1],[8,'♯5',1],[10,'♭7',1]]},
+  'maj7s5':{id:'maj7s5',sym:'maj7♯5',name:'augmented major 7th',t:[[0,'1',1],[4,'3',1],[8,'♯5',1],[11,'7',1]]}};
+const V_TUNE=[40,45,50,55,59,64], V_TUNES={guitar:V_TUNE,ukulele:[67,60,64,69]};
+const V_QUAL={major:'maj',minor:'m',sus2:'sus2',sus4:'sus4',dom7:'7',min7:'m7',maj7:'maj7',dom7sus4:'7sus4',half_dim7:'m7b5',maj6:'6',min6:'m6',add9:'add9',dom9:'9',maj9:'maj9',min9:'m9',dom13:'13',dom7b9:'7b9',dom7s9:'7s9',dim:'dim',aug:'aug',dim7:'dim7',aug7:'7s5',augmaj7:'maj7s5'};
+const V_SEV={maj7:{semi:[0,4,7,11],deg:['R','3','5','7']},dom7:{semi:[0,4,7,10],deg:['R','3','5','♭7']},min7:{semi:[0,3,7,10],deg:['R','♭3','5','♭7']},half_dim7:{semi:[0,3,6,10],deg:['R','♭3','♭5','♭7']},dim7:{semi:[0,3,6,9],deg:['R','♭3','♭5','𝄫7']},augmaj7:{semi:[0,4,8,11],deg:['R','3','♯5','7']}};
 const V_FAM_HINT='Diminished & augmented: dim triads, dim7 (one shape for all four inversions), m7♭5, aug and 7♯5. ';
 const V_FAMS=[['caged','CAGED & sus'],['barre7','Barre 7ths'],['shell','Shells'],['drop2','Drop-2'],['drop3','Drop-3'],['extended','6ths & extended'],['dimaug','Diminished & augmented']];
 const tStr=s=>6-s;   // Tonic counts strings 6 (low E) to 1; here 0 is the low E
-function vGrip(key,fam,q,name,grp,short,grip,degs){
-  const d=degs.split(' '), played=[]; [...grip].forEach((f,i)=>{ if(f!=='x') played.push([i,+f,d[i]]); });
-  const m0=V_TUNE[played[0][0]]+played[0][1];
-  return {key,fam,ch:V_QUAL[q],name,grp,short,notes:played.map(([s,f,dg])=>({s,off:V_TUNE[s]+f-m0,deg:dg}))};
+function vGrip(key,fam,q,name,grp,short,grip,degs,inst){
+  const tune=V_TUNES[inst||'guitar'], d=degs.split(' '), played=[]; [...grip].forEach((f,i)=>{ if(f!=='x') played.push([i,+f,d[i]]); });
+  const m0=tune[played[0][0]]+played[0][1];
+  return {key,fam,ch:V_QUAL[q],name,grp,short,inst:inst||'guitar',notes:played.map(([s,f,dg])=>({s,off:tune[s]+f-m0,deg:dg}))};
+}
+// ukulele grips, strings G C E A as on the neck; the inversion is named from the lowest pitch, which the re-entrant G string rarely has
+const U_INV={R:'root position','3':'1st inversion','♭3':'1st inversion','♭5':'2nd inversion','5':'2nd inversion','♯5':'2nd inversion','7':'3rd inversion','♭7':'3rd inversion'};
+function uGrip(q,short,grip,degs,sym){
+  const d=degs.split(' '), tune=V_TUNES.ukulele, lo=[...grip].map((f,i)=>tune[i]+(+f)), bass=d[lo.indexOf(Math.min(...lo))];
+  const name=sym?(q==='aug'?`${short}: any note can be the root`:`${short}, one shape for every inversion`):`${short}, ${U_INV[bass]}`;
+  return vGrip(`uke:${q}:${grip}`,'dimaug',q,name,'Ukulele',sym?short:short+' · '+(U_INV[bass]||'').replace(' position','').replace('inversion','inv'),grip,degs,'ukulele');
 }
 function vTones(key,fam,q,name,grp,short,strings,tones){
   const c=V_SEV[q], offs=[c.semi[tones[0]]];
@@ -2502,24 +2510,34 @@ const VOICINGS=[
   vGrip('da:5:aug','dimaug','aug','aug, root on the 5th string','Augmented','aug (A)','x3211x','x R 3 ♯5 R x'),
   vGrip('da:4:aug','dimaug','aug','aug, root on the 4th string','Augmented','aug (D)','xx0332','x x R ♯5 R 3'),
   vGrip('da:6:aug7','dimaug','aug7','7♯5, root on the 6th string','Augmented','7♯5 (E)','0x011x','R x ♭7 3 ♯5 x'),
-  vGrip('da:5:aug7','dimaug','aug7','7♯5, root on the 5th string','Augmented','7♯5 (A)','x3x354','x R x ♭7 3 ♯5')
-].map(v=>v.ch==='dim7'?Object.assign(v,{fam:'dimaug',key:v.key.replace(/^drop/,'da:drop'),name:v.name.replace(/, root position$/,'')+' (every inversion has this shape)'}):v);
+  vGrip('da:5:aug7','dimaug','aug7','7♯5, root on the 5th string','Augmented','7♯5 (A)','x3x354','x R x ♭7 3 ♯5'),
+  vGrip('da:6:augmaj7','dimaug','augmaj7','maj7♯5, root on the 6th string','Augmented','maj7♯5 (E)','3x444x','R x 7 3 ♯5 x'),
+  vGrip('da:5:augmaj7','dimaug','augmaj7','maj7♯5, root on the 5th string','Augmented','maj7♯5 (A)','x3210x','x R 3 ♯5 7 x'),
+  Object.assign(vDrop('augmaj7',2,0,[4,3,2,1],'Strings D G B E'),{fam:'dimaug',key:'da:drop2:4321:augmaj7:0'}),
+  // ukulele: every inversion of each chord, four strings
+  uGrip('dim','dim','2320','♭5 R ♭3 ♭5'), uGrip('dim','dim','3101','R ♭3 ♭5 R'), uGrip('dim','dim','0131','R ♭5 R ♭3'),
+  uGrip('dim7','dim7','0101','♭5 R ♭3 𝄫7',1),
+  uGrip('half_dim7','m7♭5','0102','♭5 R ♭3 ♭7'), uGrip('half_dim7','m7♭5','0111','R ♭5 ♭7 ♭3'), uGrip('half_dim7','m7♭5','0201','♭3 ♭7 R ♭5'), uGrip('half_dim7','m7♭5','1101','♭7 ♭3 ♭5 R'),
+  uGrip('aug','aug shape 1','0332','3 R 3 ♯5',1), uGrip('aug','aug shape 2','1003','♯5 R 3 R',1), uGrip('aug','aug shape 3','2110','♯5 R 3 ♯5',1),
+  uGrip('aug7','7♯5','1001','♯5 R 3 ♭7'), uGrip('aug7','7♯5','0110','♭7 3 ♯5 R'), uGrip('aug7','7♯5','0312','R ♯5 ♭7 3'), uGrip('aug7','7♯5','1203','3 ♭7 R ♯5'),
+  uGrip('augmaj7','maj7♯5','1002','♯5 R 3 7'), uGrip('augmaj7','maj7♯5','3220','R 3 ♯5 7'), uGrip('augmaj7','maj7♯5','1303','3 7 R ♯5'), uGrip('augmaj7','maj7♯5','0322','R ♯5 7 3')
+].map(v=>Object.assign(v,{inst:v.inst||'guitar'})).map(v=>v.ch==='dim7'&&v.inst==='guitar'?Object.assign(v,{fam:'dimaug',key:v.key.replace(/^drop/,'da:drop'),name:v.name.replace(/, root position$/,'')+' (every inversion has this shape)'}):v);
 const V_BY=Object.fromEntries(VOICINGS.map(v=>[v.key,v]));
 const vName=(v,rp)=>{ const ch=chordOf(v.ch), r=chordRootName(rp,ch); return ch.id==='maj'?r+' major':r+ch.sym; };
 const vRootOff=v=>v.notes.find(n=>n.deg==='R').off;
 // every place on the neck shown where the grip has this root: a frets array, −1 for strings not played
 function vPlaces(v,rp,range){
-  const out=[], s0=v.notes[0].s;
+  const out=[], s0=v.notes[0].s, tune=V_TUNES[v.inst];
   for(let b=0;b<=15;b++){
-    const bass=V_TUNE[s0]+b; if((bass+vRootOff(v))%12!==rp) continue;
-    const fr=new Array(6).fill(-1); let ok=true;
-    v.notes.forEach(n=>{ const f=bass+n.off-V_TUNE[n.s]; if(f<range.fretStart||f>range.fretEnd) ok=false; fr[n.s]=f; });
+    const bass=tune[s0]+b; if((bass+vRootOff(v))%12!==rp) continue;
+    const fr=new Array(tune.length).fill(-1); let ok=true;
+    v.notes.forEach(n=>{ const f=bass+n.off-tune[n.s]; if(f<range.fretStart||f>range.fretEnd) ok=false; fr[n.s]=f; });
     if(ok) out.push(fr);
   }
   return out;
 }
 function makeVoicingQ(){
-  const fams=S.voic.fams, pool=VOICINGS.filter(v=>fams.indexOf(v.fam)>=0), roots=S.naturalsOnly?NATURAL:ALL12;
+  const pool=vPool(), roots=S.naturalsOnly?NATURAL:ALL12;
   for(let t=0;t<80;t++){
     const v=rnd(pool), rp=rnd(roots), pl=(V_SYM[v.ch]||[0]).flatMap(x=>vPlaces(v,(rp+x)%12,C())); if(!pl.length) continue;
     const base={vk:v.key,rootPc:rp,rootName:chordRootName(rp,chordOf(v.ch))};
@@ -2531,7 +2549,10 @@ function makeVoicingQ(){
 // the chord kinds a "name it" question offers: those of the families turned on
 // augmented triads and diminished 7ths split the octave evenly, so each of their notes can be called the root
 const V_SYM={aug:[0,4,8],dim7:[0,3,6,9]};
-const voQuals=()=>[...new Set(VOICINGS.filter(v=>S.voic.fams.indexOf(v.fam)>=0).map(v=>v.ch))];
+// the grips of this instrument in the chosen families; on the ukulele every family it has, if none of the chosen ones is there
+const vFamsHere=()=>V_FAMS.filter(f=>VOICINGS.some(v=>v.inst===INST.id&&v.fam===f[0]));
+function vPool(){ const mine=VOICINGS.filter(v=>v.inst===INST.id), p=mine.filter(v=>S.voic.fams.indexOf(v.fam)>=0); return p.length?p:mine; }
+const voQuals=()=>[...new Set(vPool().map(v=>v.ch))];
 const triQuals=()=>TRI_Q.filter(q=>S.triad.quals.indexOf(q.id)>=0).map(q=>q.id);
 const qualLabel=id=>{ const c=chordOf(id); return id==='maj'?'major':id==='m'?'minor':c.sym; };
 
@@ -2566,7 +2587,7 @@ function checkTriad(){
 function checkVoicing(){
   if(phase!=='ask'||Q.type!=='voB') return;
   const v=V_BY[Q.vk], mine=selToFrets(Q.sel); if(!Q.sel.size){ setFeedback('info','Place the notes of the grip, one per string.'); return; }
-  let best=null, bs=-1; Q.places.forEach(p=>{ let m=0; for(let s=0;s<6;s++) if(p[s]>=0&&mine[s]===p[s]) m++; const extra=mine.filter((f,s)=>f>=0&&p[s]!==f).length; const sc=m-extra; if(sc>bs){ bs=sc; best=p; } });
+  let best=null, bs=-1; Q.places.forEach(p=>{ let m=0; for(let s=0;s<p.length;s++) if(p[s]>=0&&mine[s]===p[s]) m++; const extra=mine.filter((f,s)=>f>=0&&p[s]!==f).length; const sc=m-extra; if(sc>bs){ bs=sc; best=p; } });
   const ok=mine.every((f,s)=>f===best[s]), n=v.notes.length, name=vName(v,Q.rootPc);
   Q.checked={best,ok}; strum(mine);
   setFeedback(ok?'good':'bad',ok?`Yes: ${name}, ${v.name}.`:`Not quite: the grip is outlined, with each note’s chord tone. ${name}, ${v.name}.`);
@@ -2943,8 +2964,6 @@ function openApp(id){
   setInst(id); save();
   view='app'; $('home').hidden=true; $('main').hidden=false; $('modes').hidden=false; $('instBtn').hidden=false; $('chessMain').hidden=true; $('chessModes').hidden=true; $('wordsMain').hidden=true; $('paintMain').hidden=true; $('readMain').hidden=true; $('conjMain').hidden=true;
   $('instName').textContent=INST.name;
-  const vt=document.querySelector('#modes [data-mode="voicing"]'); if(vt) vt.hidden=INST.id!=='guitar';
-  if(S.mode==='voicing'&&INST.id!=='guitar') S.mode='triad';
   renderSettings(); newRound();
 }
 document.querySelectorAll('button.pick[data-inst]').forEach(b=>b.addEventListener('click',()=>openApp(b.dataset.inst)));
@@ -2985,7 +3004,7 @@ function renderSettings(){
   }
   if(S.mode==='voicing'){
     h+=`<div class="field"><span class="fl">Ask</span><div class="chips">${chip('voask','name',S.voic.ask==='name','Name it')}${chip('voask','build',S.voic.ask==='build','Build it')}</div><div class="hint">${S.voic.ask==='name'?'A grip on the neck: say its root and the kind of chord.':'Place every note of a named grip, one per string.'}</div></div>`;
-    h+=`<div class="field"><span class="fl">Families</span><div class="chips">${V_FAMS.map(f=>chip('vofam',f[0],S.voic.fams.indexOf(f[0])>=0,f[1])).join('')}</div><div class="hint">CAGED: the open C, A, G, E and D chords made movable. Shells: root, 3rd and 7th only. Drop-2 and drop-3: a close four-note chord with its 2nd or 3rd voice from the top dropped an octave, spread over four strings. ${V_FAM_HINT}Grips from Tonic.</div></div>`;
+    h+=`<div class="field"><span class="fl">Families</span><div class="chips">${vFamsHere().map(f=>chip('vofam',f[0],S.voic.fams.indexOf(f[0])>=0||vFamsHere().every(g=>S.voic.fams.indexOf(g[0])<0),f[1])).join('')}</div><div class="hint">${INST.id==='ukulele'?'On the ukulele: dim, dim7, m7♭5, aug, 7♯5 and maj7♯5 on all four strings, in every inversion. The G string is tuned high, so the lowest note is often on the C string: the inversion is named from the lowest note.':`CAGED: the open C, A, G, E and D chords made movable. Shells: root, 3rd and 7th only. Drop-2 and drop-3: a close four-note chord with its 2nd or 3rd voice from the top dropped an octave, spread over four strings. ${V_FAM_HINT}Grips from Tonic.`}</div></div>`;
   }
   if(S.mode==='chord'){
     h+=`<div class="field"><span class="fl">Chord types</span><div class="chips">${CHORD_GROUPS.filter(g=>INST.chordGroups.indexOf(g[0])>=0).map(g=>chip('cgrp',g[0],S.chordGroupsBy[S.inst].indexOf(g[0])>=0,g[1])).join('')}</div>${INST.id==='ukulele'?'<div class="hint">With four strings, use compact voicings: triads, 6ths, 7ths and, optionally, altered dominants. C6 is simply all four strings open.</div>':''}</div>`;
