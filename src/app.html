@@ -367,7 +367,12 @@ a.btn{text-decoration:none;color:inherit;display:inline-flex;align-items:center}
 .wempty{display:flex;flex-direction:column;gap:12px;align-items:flex-start;max-width:60ch}
 .wempty p{margin:0;color:var(--muted)}
 .wcard{position:relative;background:var(--surface-2);border:1px solid var(--line);border-radius:16px;padding:22px 22px 18px;display:flex;flex-direction:column;gap:12px;min-height:200px}
-.wcard.q{min-height:0;padding-right:50px}   /* room for the star from the start, so answering doesn't rewrap the text */
+.wcard.q{min-height:0;padding-right:50px}
+.wblind{margin-top:10px}
+button.wcard.wblind.hid{display:grid;place-items:center;width:100%;min-height:140px;position:relative;cursor:pointer;font:inherit;color:inherit;overflow:hidden}
+.wblur{grid-area:1/1;width:60%;height:22px;border-radius:11px;background:var(--line);filter:blur(4px);pointer-events:none}
+button.wcard.wblind.hid .btn{grid-area:1/1;position:relative}
+.actions.wjudge{display:grid;grid-template-columns:1fr 1fr;gap:12px}.wjudge .btn{width:100%;justify-content:center}   /* room for the star from the start, so answering doesn't rewrap the text */
 .ww{font-family:var(--font-display);font-weight:800;font-size:clamp(1.9rem,6vw,2.8rem);letter-spacing:-.02em;line-height:1.05;overflow-wrap:anywhere}
 .wd{font-size:1.08rem;line-height:1.5;max-width:65ch}
 .wd.big{font-size:1.2rem}
@@ -3729,10 +3734,25 @@ function startPractice(only){
 }
 function toMatch(){ WSN.phase='match'; WSN.left=shuffle(WSN.ids.slice()); WSN.right=shuffle(WSN.ids.slice()); WSN.matched=new Set(); WSN.selL=WSN.selR=null; renderWords(); }
 function toQuiz(){ WSN.phase='quiz'; WSN.queue=shuffle(WSN.ids.slice()); WSN.qi=0; WSN.requeued=new Set(); nextQuizQ(); renderWords(); }
+// from the one-week review on (box 3 and up), a review asks without options: recall the answer, then reveal it
+// and say whether you had it. Forgotten, the word steps back to the box before and to the five options
+const W_BLIND_B=3;
+const wBlind=id=>WSN.mode==='review'&&!WSN.requeued.has(id)&&((WP.p[sesLang(WSN,id)]||{})[id]||{}).b>=W_BLIND_B;
 function nextQuizQ(){
   const id=WSN.queue[WSN.qi];
   const dir=WSN.mode==='learn'?'w2d':WS.dir==='mix'?(Math.random()<0.5?'w2d':'d2w'):WS.dir;
+  if(wBlind(id)){ WSN.q={id,dir,blind:true,shown:false,opts:[],pick:null}; (WSN.blindIds||(WSN.blindIds={}))[id]=1; return; }
   WSN.q={id,dir,opts:optionsFor(sesLang(WSN,id),id,dir==='w2d'?'d':'w').map(r=>r.id),pick:null};
+}
+function revealBlind(){ const q=WSN&&WSN.q; if(!q||!q.blind||q.shown) return; q.shown=true; renderWords(); }
+function answerBlind(ok){
+  const q=WSN.q; if(!q||!q.blind||!q.shown||q.pick) return;
+  q.pick=ok?q.id:'-';
+  if(!ok){ WSN.mistakes++; if(!WSN.requeued.has(q.id)){ WSN.requeued.add(q.id); WSN.queue.push(q.id); } }
+  if(WSN.results[q.id]==null) WSN.results[q.id]=ok;
+  commitWordAnswer(q.id);
+  rememberExercise('words',{kind:'word',title:'Word recall',ok,blind:1,lang:sesLang(WSN,q.id),wordId:q.id,dir:q.dir});
+  renderWords();
 }
 function answerQuiz(optId){
   const q=WSN.q; if(!q||q.pick) return;
@@ -3756,7 +3776,7 @@ function commitWordAnswer(id){
   else if(WSN.mode==='review'){
     const v=Object.assign({b:1,n:0,ok:0},p[id]); v.n++; v.last=now; v.r=ok?1:0;
     if(ok){ v.ok++; v.b=Math.min(SRS_DAYS.length-1,(v.b||0)+1); v.due=today+SRS_DAYS[v.b]*DAY; }
-    else{ v.b=1; v.due=today+DAY; } p[id]=v;
+    else{ v.b=WSN.blindIds&&WSN.blindIds[id]?W_BLIND_B-1:1; v.due=today+DAY; } p[id]=v;
   }
   const dl=WP.days[romeDay(now)]||(WP.days[romeDay(now)]={}), ll=dl[lang]||(dl[lang]={});
   ll[id]={ok:ok?1:0,m:WSN.mode,t:now}; graded.push(id); wSaveProgress(); bump('words');
@@ -9113,6 +9133,18 @@ function renderWords(){
     h+=`<div class="match"><div class="mcol">${WSN.left.map(id=>`<button type="button" class="${cls('L',id)}" data-ml="${id}" ${WSN.matched.has(id)?'disabled':''}>${esc(map.get(id).w)}</button>`).join('')}</div>`+
        `<div class="mcol defs">${WSN.right.map(id=>`<button type="button" class="${cls('R',id)}" data-mr="${id}" ${WSN.matched.has(id)?'disabled':''}>${esc(plain(map.get(id).d))}</button>`).join('')}</div></div>`;
     h+=`<div class="actions"><button type="button" class="btn quiet" data-wact="restudy">See the words again</button><span class="spacer"></span><span class="counter">${WSN.mistakes} ${WSN.mistakes===1?'mistake':'mistakes'}</span></div>`;
+  }else if(WSN.phase==='quiz'&&WSN.q.blind){
+    const q=WSN.q, r=map.get(q.id), total=WSN.queue.length, lg=sesLang(WSN,q.id);
+    eb.textContent=`Review · ${WSN.mix?'mixed dictionaries':L.name} · ${Math.min(WSN.qi+1,total)} of ${total}`;
+    pr.textContent=q.dir==='w2d'?'What does it mean? Think of it, then check':'Which word is it? Think of it, then check';
+    sc.textContent='';
+    const ans=q.dir==='w2d'?`<div class="wd big">${rich(r.d)}</div>`:`<div class="ww">${esc(r.w)}</div>`;
+    h+=`<article class="wcard q">${q.pick?wStar(lg,q.id):''}${q.dir==='w2d'?`<div class="ww">${esc(r.w)}</div>`:`<div class="wd big">${rich(r.d)}</div>`}</article>`;
+    h+=q.shown?`<article class="wcard q wblind">${ans}${r.e?`<div class="we">${rich(r.e)}</div>`:''}</article>`
+      :`<button type="button" class="wcard wblind hid" data-wact="reveal" aria-label="Show the answer"><span class="wblur" aria-hidden="true"></span><span class="btn primary">Show</span></button>`;
+    if(q.pick) h+=`<div class="actions"><span class="feedback ${q.pick===q.id?'good':'bad'}">${q.pick===q.id?'Remembered: it moves on to the next review.':'It comes back tomorrow with five options, and again at the end of this round.'}</span><span class="spacer"></span><button type="button" class="btn primary" data-wact="nextq">${WSN.qi+1>=WSN.queue.length?'Finish':'Next'}</button></div>`;
+    else if(q.shown) h+=`<div class="actions wjudge"><button type="button" class="btn" data-wact="forgot" title="Key 1">Forgot</button><button type="button" class="btn primary" data-wact="remembered" title="Key 2">Remembered</button></div>`;
+    else h+=`<div class="actions"><button type="button" class="btn quiet" data-wact="quit">Stop</button><span class="spacer"></span><span class="hint">Space shows the answer</span></div>`;
   }else if(WSN.phase==='quiz'){
     const q=WSN.q, r=map.get(q.id), total=WSN.queue.length;
     const label=WSN.mode==='learn'?'Check':WSN.mode==='review'?'Review':'Practice';
@@ -9137,7 +9169,7 @@ function renderWordsSide(){
   h+=`<div class="field"><span class="fl">Review per round</span><div class="chips">${[[10,'10'],[20,'20'],[50,'50'],[0,'All']].map(o=>`<button type="button" class="chip${o[0]?' mono':''}" data-wset="revN" data-v="${o[0]}" aria-pressed="${(WS.revN||0)===o[0]}">${o[1]}</button>`).join('')}</div><div class="hint">How many due words one Review round brings back; “All” brings every one due today. Separate from the daily goal, which is about new words.</div></div>`;
   $('wsettings').innerHTML=h;
   const st=langStats(WS.lang), L=LANGS.find(l=>l.id===WS.lang);
-  $('wstatsSide').innerHTML=`<h2>${L.name}</h2><div class="hint">A learned word comes back the next day, then after 3 days, a week, a month and three months, as long as you get it right. A wrong answer brings it back tomorrow and the steps start again. A word counts as mastered once you get it right at the one-month review.</div><div class="totals">${WD[WS.lang]?`${st.total} words with a definition · ${st.learning} learning · ${st.mastered} mastered · ${learnedToday(WS.lang)} of ${goalFor('words')} new today`:'Not loaded yet.'}</div><div class="hint" style="margin-top:6px">${wordsSynced?'Progress saved to your account':'Progress saved in this browser'}. ${WSRC?'The words come from your private account, synced from Notion.':'The words themselves stay in your Notion.'}</div>`;
+  $('wstatsSide').innerHTML=`<h2>${L.name}</h2><div class="hint">A learned word comes back the next day, then after 3 days, a week, a month and three months, as long as you get it right. A wrong answer brings it back tomorrow and the steps start again. A word counts as mastered once you get it right at the one-month review. From the one-week review on there are no options: think of the answer, show it and say whether you had it; forgotten, the word goes back a step, to the five options.</div><div class="totals">${WD[WS.lang]?`${st.total} words with a definition · ${st.learning} learning · ${st.mastered} mastered · ${learnedToday(WS.lang)} of ${goalFor('words')} new today`:'Not loaded yet.'}</div><div class="hint" style="margin-top:6px">${wordsSynced?'Progress saved to your account':'Progress saved in this browser'}. ${WSRC?'The words come from your private account, synced from Notion.':'The words themselves stay in your Notion.'}</div>`;
 }
 function openWords(){
   view='words'; stopClock(); clearTimeout(advTimer); clearTimeout(cTimer);
@@ -9176,6 +9208,9 @@ $('wbody').addEventListener('click',e=>{
   else if(a==='match'){ if(WSN.ids.length<3) toQuiz(); else toMatch(); }
   else if(a==='restudy'){ WSN.phase='study'; WSN.i=0; renderWords(); }
   else if(a==='nextq') nextQuiz();
+  else if(a==='reveal') revealBlind();
+  else if(a==='remembered') answerBlind(true);
+  else if(a==='forgot') answerBlind(false);
   else if(a==='quit'){ WSN=null; wFeedback('',''); renderWords(); }
   else if(a==='vback') navBack(wvBack);
   else if(a==='vprev') wvStep(-1);
@@ -9198,7 +9233,12 @@ document.addEventListener('keydown',e=>{
     return;
   }
   if(!WSN) return;
-  if(WSN.phase==='quiz'){
+  if(WSN.phase==='quiz'&&WSN.q.blind){
+    const q=WSN.q;
+    if(!q.shown&&(e.key===' '||e.key==='Enter')&&tg!=='BUTTON'){ e.preventDefault(); revealBlind(); }
+    else if(q.shown&&!q.pick&&(e.key==='1'||e.key==='2')){ e.preventDefault(); answerBlind(e.key==='2'); }
+    else if(q.pick&&(e.key==='Enter'||e.key===' ')&&tg!=='BUTTON'){ e.preventDefault(); nextQuiz(); }
+  }else if(WSN.phase==='quiz'){
     if(!WSN.q.pick&&/^[1-5]$/.test(e.key)){ const id=WSN.q.opts[+e.key-1]; if(id){ e.preventDefault(); answerQuiz(id); } }
     else if(WSN.q.pick&&(e.key==='Enter'||e.key===' ')&&tg!=='BUTTON'){ e.preventDefault(); nextQuiz(); }
   }else if(WSN.phase==='study'){
@@ -10583,8 +10623,9 @@ function renderReview(){
       const r=byId(d.lang).get(d.wordId), picked=byId(d.pickLang||d.lang).get(d.pickId);
       const ans=x=>d.dir==='w2d'?esc(plain(x.d)):esc(x.w), lang=(LANGS.find(l=>l.id===d.lang)||{}).name||d.lang;
       if(r) h+=`<article class="wcard q"><div class="wsrc">${esc(lang)} · ${d.dir==='w2d'?'What does this word mean?':'Which word has this meaning?'}</div>${d.dir==='w2d'?`<div class="ww">${esc(r.w)}</div>`:`<div class="wd big">${rich(r.d)}</div>`}${r.e?`<div class="we">${rich(r.e)}</div>`:''}</article>`
-        +`<ol class="opts review-opts"><li><span class="opt ok"><span>${ans(r)}</span></span></li>${d.ok?'':`<li><span class="opt bad"><span>${picked?ans(picked):'No longer in this dictionary'}</span></span></li>`}</ol>`
-        +`<p class="hint">${d.ok?'You chose the right answer.':'Green is the right answer, red the one you chose.'}</p>`;
+        +(d.blind?`<ol class="opts review-opts"><li><span class="opt ${d.ok?'ok':'bad'}"><span>${ans(r)}</span></span></li></ol><p class="hint">${d.ok?'Asked without options: you remembered it.':'Asked without options: you didn’t remember it.'}</p>`:
+         `<ol class="opts review-opts"><li><span class="opt ok"><span>${ans(r)}</span></span></li>${d.ok?'':`<li><span class="opt bad"><span>${picked?ans(picked):'No longer in this dictionary'}</span></span></li>`}</ol>`
+        +`<p class="hint">${d.ok?'You chose the right answer.':'Green is the right answer, red the one you chose.'}</p>`);
       else h+='<p>This word is no longer available in the loaded dictionary. Load your dictionaries to review private words.</p>';
     }else if(d.kind==='painting'){
       const x=d.work; h+=`<div class="pframe"><img src="${esc(x.thumb)}" alt="${esc(x.title)}" loading="lazy"></div><div class="pcap"><b>${esc(x.title)}</b><span>${esc(x.artist)}${x.year?' · '+esc(x.year):''}</span></div><p>Correct answer: <b>${esc(d.answer)}</b></p><p>Your answer: ${esc(d.picked)}</p>`;
