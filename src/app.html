@@ -8686,7 +8686,15 @@ function rmPick(){
   if(due.length) return {k:rnd(due)};
   if(fresh.length&&RM.set.mode==='rhythm'){ const nx=rhNextNew(items); if(nx) return {k:nx}; }
   else if(fresh.length){ const lv=Math.min(...fresh.map(k=>rmLevel(RM_KEYSET.get(k)))); return {k:rnd(fresh.filter(k=>rmLevel(RM_KEYSET.get(k))===lv))}; }
-  const pool=items.filter(k=>recent.indexOf(k)<0); return {k:rnd(pool.length?pool:items),practice:true};
+  // practice: anything, but in rhythm only the figures already met and the next one of each set, so a missed
+  // quarter note doesn't open the triplets and 32nds before their turn
+  const reach=RM.set.mode==='rhythm'?rhReach(items):items, pool=reach.filter(k=>recent.indexOf(k)<0);
+  return {k:rnd(pool.length?pool:reach),practice:true};
+}
+function rhReach(items){
+  const out=[]; RM_SETS.forEach(s=>{ if(s.kind!=='rhythm'||RM.set.sets.indexOf(s.id)<0) return;
+    for(const k of rmSetKeys(s.id)){ if(items.indexOf(k)<0) continue; out.push(k); if(!RM.p[k]) break; } });
+  return out.length?out:items;
 }
 // a new card; an ear card gets its example (a random root) and plays it as soon as it is on screen
 function rmNew(){
@@ -8744,7 +8752,9 @@ function rmWarm(ps){ if(!actx) return; if(RM.set.sound==='piano') rmLoadPiano();
 function rmHold(p,now){ if(p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(now); else { const v=p.value; p.cancelScheduledValues(now); p.setValueAtTime(v,now); } }
 // fade: how gently what is playing dies away (a time constant in seconds); quick unless said
 function rmStop(fade){ const now=actx?actx.currentTime:0, tc=fade||0.04;
-  rmSrcs.forEach(s=>{ try{ if(s._g){ rmHold(s._g.gain,now); s._g.gain.setTargetAtTime(0,now,tc); s.stop(now+tc*6); } else s.stop(); }catch(e){} }); rmSrcs=[]; rmLitT.forEach(clearTimeout); rmLitT=[]; document.querySelectorAll('.rstaff .lit').forEach(e=>e.classList.remove('lit')); }
+  // a sound set for later is dropped outright: fading it would freeze its gain at full before it starts, and it
+  // would sound as a loud beep
+  rmSrcs.forEach(s=>{ try{ if(s._at!=null&&s._at>now){ s.stop(); if(s._g) s._g.disconnect(); } else if(s._g){ rmHold(s._g.gain,now); s._g.gain.setTargetAtTime(0,now,tc); s.stop(now+tc*6); } else s.stop(); }catch(e){} }); rmSrcs=[]; rmLitT.forEach(clearTimeout); rmLitT=[]; document.querySelectorAll('.rstaff .lit').forEach(e=>e.classList.remove('lit')); }
 // lit: where the notes are drawn ({root, col}): the card on screen unless said; false for notes not on the staff
 let rmLitT=[];
 function rmLight(lit,p,from,dur){
@@ -8767,7 +8777,7 @@ function rmVoice(midi,when,gain,hold,rel){
   if(!buf){ buf=rmSynthBuf(midi); rate=1; if(inst==='piano') gain*=0.35; }   // the made-up piano is louder than the recordings
   src.buffer=buf; src.playbackRate.value=rate; src.connect(g); g.connect(inst==='piano'?rmOut:(outs[inst]||rmOut));
   g.gain.setValueAtTime(gain,when); g.gain.setValueAtTime(gain,when+hold); g.gain.exponentialRampToValueAtTime(0.0005,when+hold+rel);
-  src.start(when); src.stop(when+hold+rel+0.05); src._g=g; rmSrcs.push(src);
+  src.start(when); src.stop(when+hold+rel+0.05); src._g=g; src._at=when; rmSrcs.push(src);
 }
 // how: 'block' (all at once), 'arp' (one by one, then held together), 'seq' (one after the other, for melodic
 // intervals), 'short' (a single note, the answer to a note card: it rings a while and fades), 'step' (a quick
@@ -8890,7 +8900,7 @@ const rhSpt=m=>60/rhBpm()/(m.compound?36:24);
 function rhClick(when,accent){
   const o=actx.createOscillator(), g=actx.createGain(); o.type='triangle'; o.frequency.value=accent?1760:1320;
   g.gain.setValueAtTime(0.0001,when); g.gain.exponentialRampToValueAtTime(accent?0.55:0.35,when+0.002); g.gain.exponentialRampToValueAtTime(0.0001,when+0.06);
-  o.connect(g); g.connect(actx.destination); o.start(when); o.stop(when+0.08); o._g=g; rmSrcs.push(o);
+  o.connect(g); g.connect(actx.destination); o.start(when); o.stop(when+0.08); o._g=g; o._at=when; rmSrcs.push(o);
 }
 // the beat groups' clicks from bar "from" (negative: the count-in) to the end
 function rhClicks(p,t0,from,all){ const spt=rhSpt(p.m); for(let b=from;b<p.bars;b++){ if(b>=0&&!all) break; p.m.starts.forEach((s,gi)=>rhClick(t0+(b*p.m.bar+s)*spt,gi===0)); } }
