@@ -2427,11 +2427,13 @@ function makeTriadQ(){
 }
 
 // voicings: movable grips, one note per string, as offsets in half steps from the lowest note (guitar only)
-const V_EXTRA={'7sus4':{id:'7sus4',sym:'7sus4',name:'dominant 7th sus4',t:[[0,'1',1],[5,'4',1],[7,'5',0],[10,'♭7',1]]}};
+const V_EXTRA={'7sus4':{id:'7sus4',sym:'7sus4',name:'dominant 7th sus4',t:[[0,'1',1],[5,'4',1],[7,'5',0],[10,'♭7',1]]},
+  '7s5':{id:'7s5',sym:'7♯5',name:'augmented 7th',t:[[0,'1',1],[4,'3',1],[8,'♯5',1],[10,'♭7',1]]}};
 const V_TUNE=[40,45,50,55,59,64];
-const V_QUAL={major:'maj',minor:'m',sus2:'sus2',sus4:'sus4',dom7:'7',min7:'m7',maj7:'maj7',dom7sus4:'7sus4',half_dim7:'m7b5',maj6:'6',min6:'m6',add9:'add9',dom9:'9',maj9:'maj9',min9:'m9',dom13:'13',dom7b9:'7b9',dom7s9:'7s9'};
-const V_SEV={maj7:{semi:[0,4,7,11],deg:['R','3','5','7']},dom7:{semi:[0,4,7,10],deg:['R','3','5','♭7']},min7:{semi:[0,3,7,10],deg:['R','♭3','5','♭7']},half_dim7:{semi:[0,3,6,10],deg:['R','♭3','♭5','♭7']}};
-const V_FAMS=[['caged','CAGED & sus'],['barre7','Barre 7ths'],['shell','Shells'],['drop2','Drop-2'],['drop3','Drop-3'],['extended','6ths & extended']];
+const V_QUAL={major:'maj',minor:'m',sus2:'sus2',sus4:'sus4',dom7:'7',min7:'m7',maj7:'maj7',dom7sus4:'7sus4',half_dim7:'m7b5',maj6:'6',min6:'m6',add9:'add9',dom9:'9',maj9:'maj9',min9:'m9',dom13:'13',dom7b9:'7b9',dom7s9:'7s9',dim:'dim',aug:'aug',dim7:'dim7',aug7:'7s5'};
+const V_SEV={maj7:{semi:[0,4,7,11],deg:['R','3','5','7']},dom7:{semi:[0,4,7,10],deg:['R','3','5','♭7']},min7:{semi:[0,3,7,10],deg:['R','♭3','5','♭7']},half_dim7:{semi:[0,3,6,10],deg:['R','♭3','♭5','♭7']},dim7:{semi:[0,3,6,9],deg:['R','♭3','♭5','𝄫7']}};
+const V_FAM_HINT='Diminished & augmented: dim triads, dim7 (one shape for all four inversions), m7♭5, aug and 7♯5. ';
+const V_FAMS=[['caged','CAGED & sus'],['barre7','Barre 7ths'],['shell','Shells'],['drop2','Drop-2'],['drop3','Drop-3'],['extended','6ths & extended'],['dimaug','Diminished & augmented']];
 const tStr=s=>6-s;   // Tonic counts strings 6 (low E) to 1; here 0 is the low E
 function vGrip(key,fam,q,name,grp,short,grip,degs){
   const d=degs.split(' '), played=[]; [...grip].forEach((f,i)=>{ if(f!=='x') played.push([i,+f,d[i]]); });
@@ -2488,8 +2490,20 @@ const VOICINGS=[
   vGrip('ext:5:min9','extended','min9','m9, root on the 5th string','9ths','m9','x31333','x R ♭3 ♭7 9 5'),
   vGrip('ext:6:dom13','extended','dom13','13, root on the 6th string','13ths & altered','13','3x345x','R x ♭7 3 13 x'),
   vGrip('ext:5:dom7b9','extended','dom7b9','7♭9, root on the 5th string','13ths & altered','7♭9','x3232x','x R 3 ♭7 ♭9 x'),
-  vGrip('ext:5:dom7s9','extended','dom7s9','7♯9, root on the 5th string','13ths & altered','7♯9','x3234x','x R 3 ♭7 ♯9 x')
-];
+  vGrip('ext:5:dom7s9','extended','dom7s9','7♯9, root on the 5th string','13ths & altered','7♯9','x3234x','x R 3 ♭7 ♯9 x'),
+  // diminished and augmented: triads, the diminished 7th (four inversions that all look alike), half-diminished, 7♯5
+  vGrip('da:6:dim','dimaug','dim','dim, root on the 6th string','Diminished','dim (E)','3453xx','R ♭5 R ♭3 x x'),
+  vGrip('da:5:dim','dimaug','dim','dim, root on the 5th string','Diminished','dim (A)','x3454x','x R ♭5 R ♭3 x'),
+  vGrip('da:4:dim','dimaug','dim','dim, root on the 4th string','Diminished','dim (D)','xx0131','x x R ♭5 R ♭3'),
+  vDrop('dim7',2,0,[5,4,3,2],A5), vDrop('dim7',2,0,[4,3,2,1],'Strings D G B E'), vDrop('dim7',3,0,[6,4,3,2],E6), vDrop('dim7',3,0,[5,3,2,1],A5),
+  vGrip('da:6:m7b5','dimaug','half_dim7','m7♭5, root on the 6th string','Diminished','m7♭5 (E)','3x332x','R x ♭7 ♭3 ♭5 x'),
+  vGrip('da:5:m7b5','dimaug','half_dim7','m7♭5, root on the 5th string','Diminished','m7♭5 (A)','x3434x','x R ♭5 ♭7 ♭3 x'),
+  vGrip('da:6:aug','dimaug','aug','aug, root on the 6th string','Augmented','aug (E)','032110','R ♯5 R 3 ♯5 R'),
+  vGrip('da:5:aug','dimaug','aug','aug, root on the 5th string','Augmented','aug (A)','x3211x','x R 3 ♯5 R x'),
+  vGrip('da:4:aug','dimaug','aug','aug, root on the 4th string','Augmented','aug (D)','xx0332','x x R ♯5 R 3'),
+  vGrip('da:6:aug7','dimaug','aug7','7♯5, root on the 6th string','Augmented','7♯5 (E)','0x011x','R x ♭7 3 ♯5 x'),
+  vGrip('da:5:aug7','dimaug','aug7','7♯5, root on the 5th string','Augmented','7♯5 (A)','x3x354','x R x ♭7 3 ♯5')
+].map(v=>v.ch==='dim7'?Object.assign(v,{fam:'dimaug',key:v.key.replace(/^drop/,'da:drop'),name:v.name.replace(/, root position$/,'')+' (every inversion has this shape)'}):v);
 const V_BY=Object.fromEntries(VOICINGS.map(v=>[v.key,v]));
 const vName=(v,rp)=>{ const ch=chordOf(v.ch), r=chordRootName(rp,ch); return ch.id==='maj'?r+' major':r+ch.sym; };
 const vRootOff=v=>v.notes.find(n=>n.deg==='R').off;
@@ -2507,7 +2521,7 @@ function vPlaces(v,rp,range){
 function makeVoicingQ(){
   const fams=S.voic.fams, pool=VOICINGS.filter(v=>fams.indexOf(v.fam)>=0), roots=S.naturalsOnly?NATURAL:ALL12;
   for(let t=0;t<80;t++){
-    const v=rnd(pool), rp=rnd(roots), pl=vPlaces(v,rp,C()); if(!pl.length) continue;
+    const v=rnd(pool), rp=rnd(roots), pl=(V_SYM[v.ch]||[0]).flatMap(x=>vPlaces(v,(rp+x)%12,C())); if(!pl.length) continue;
     const base={vk:v.key,rootPc:rp,rootName:chordRootName(rp,chordOf(v.ch))};
     if(S.voic.ask==='build') return Object.assign(base,{type:'voB',places:pl,sel:new Map(),checked:null});
     return Object.assign(base,{type:'voN',fr:rnd(pl),pr:null,pq:null});
@@ -2515,21 +2529,24 @@ function makeVoicingQ(){
   return null;
 }
 // the chord kinds a "name it" question offers: those of the families turned on
+// augmented triads and diminished 7ths split the octave evenly, so each of their notes can be called the root
+const V_SYM={aug:[0,4,8],dim7:[0,3,6,9]};
 const voQuals=()=>[...new Set(VOICINGS.filter(v=>S.voic.fams.indexOf(v.fam)>=0).map(v=>v.ch))];
 const triQuals=()=>TRI_Q.filter(q=>S.triad.quals.indexOf(q.id)>=0).map(q=>q.id);
 const qualLabel=id=>{ const c=chordOf(id); return id==='maj'?'major':id==='m'?'minor':c.sym; };
 
-// name it (triads and voicings): a root and a kind, half the credit each; an augmented triad has three roots
+// name it (triads and voicings): a root and a kind, half the credit each; augmented and diminished 7th chords take any of their notes as the root
 function answerChordName(kind,v){
   if(phase!=='ask'||!Q||(Q.type!=='triN'&&Q.type!=='voN')) return;
   if(kind==='r') Q.pr=+v; else Q.pq=v; render();
   if(Q.pr==null||Q.pq==null) return;
-  const qid=Q.type==='triN'?Q.q:V_BY[Q.vk].ch, roots=qid==='aug'?[0,4,8].map(x=>(Q.rootPc+x)%12):[Q.rootPc];
+  const qid=Q.type==='triN'?Q.q:V_BY[Q.vk].ch, roots=(V_SYM[qid]||[0]).map(x=>(Q.rootPc+x)%12);
   const rOk=roots.indexOf(Q.pr)>=0, qOk=Q.pq===qid, ok=rOk&&qOk;
   const name=Q.type==='triN'?triChord(TRI_BY[Q.q],Q.rootPc):vName(V_BY[Q.vk],Q.rootPc);
   const what=Q.type==='triN'?`${TRI_INV[Q.inv]} on ${setName(Q.set)}`:V_BY[Q.vk].name;
   strum(Q.type==='triN'?triFrets(Q.set,Q.fr):Q.fr);
-  setFeedback(ok?'good':'bad',ok?`Yes: ${name}, ${what}.`:`It’s ${name}, ${what}.${rOk?' The root was right.':qOk?' The kind of chord was right.':''}`);
+  const same=rOk&&Q.pr!==Q.rootPc?` ${chordRootName(Q.pr,chordOf(qid))}${chordOf(qid).sym} has the same notes: it splits the octave evenly, so any of its notes can be the root.`:'';
+  setFeedback(ok?'good':'bad',ok?`Yes: ${name}, ${what}.${same}`:`It’s ${name}, ${what}.${rOk?' The root was right.':qOk?' The kind of chord was right.':''}${same}`);
   finish(ok,`${name} · ${what}`,(rOk?0.5:0)+(qOk?0.5:0));
 }
 const triNearest=(q,fr)=>q.shapes.reduce((a,b)=>{ const d=x=>x.fr.reduce((t,f,i)=>t+Math.abs(f-fr[i]),0); return d(b)<d(a)?b:a; });
@@ -2968,7 +2985,7 @@ function renderSettings(){
   }
   if(S.mode==='voicing'){
     h+=`<div class="field"><span class="fl">Ask</span><div class="chips">${chip('voask','name',S.voic.ask==='name','Name it')}${chip('voask','build',S.voic.ask==='build','Build it')}</div><div class="hint">${S.voic.ask==='name'?'A grip on the neck: say its root and the kind of chord.':'Place every note of a named grip, one per string.'}</div></div>`;
-    h+=`<div class="field"><span class="fl">Families</span><div class="chips">${V_FAMS.map(f=>chip('vofam',f[0],S.voic.fams.indexOf(f[0])>=0,f[1])).join('')}</div><div class="hint">CAGED: the open C, A, G, E and D chords made movable. Shells: root, 3rd and 7th only. Drop-2 and drop-3: a close four-note chord with its 2nd or 3rd voice from the top dropped an octave, spread over four strings. Grips from Tonic.</div></div>`;
+    h+=`<div class="field"><span class="fl">Families</span><div class="chips">${V_FAMS.map(f=>chip('vofam',f[0],S.voic.fams.indexOf(f[0])>=0,f[1])).join('')}</div><div class="hint">CAGED: the open C, A, G, E and D chords made movable. Shells: root, 3rd and 7th only. Drop-2 and drop-3: a close four-note chord with its 2nd or 3rd voice from the top dropped an octave, spread over four strings. ${V_FAM_HINT}Grips from Tonic.</div></div>`;
   }
   if(S.mode==='chord'){
     h+=`<div class="field"><span class="fl">Chord types</span><div class="chips">${CHORD_GROUPS.filter(g=>INST.chordGroups.indexOf(g[0])>=0).map(g=>chip('cgrp',g[0],S.chordGroupsBy[S.inst].indexOf(g[0])>=0,g[1])).join('')}</div>${INST.id==='ukulele'?'<div class="hint">With four strings, use compact voicings: triads, 6ths, 7ths and, optionally, altered dominants. C6 is simply all four strings open.</div>':''}</div>`;
