@@ -754,11 +754,12 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .rhstaff .rhn.ok path{fill:var(--good)}.rhstaff .rhn.ok line{stroke:var(--good)}.rhstaff .rhn.bad path{fill:var(--bad)}.rhstaff .rhn.bad line{stroke:var(--bad)}
 .rhwrap{overflow-x:auto;width:100%;justify-self:stretch;align-self:stretch}
 .rhnarrow{display:none}
-@media (max-width:600px){ .rhwide{display:none} .rhnarrow{display:block} .rhnarrow .rhstaff{margin:0 auto} }
+@media (max-width:600px){ .rhwide{display:none} .rhnarrow{display:block} .rhnarrow .rhstaff{margin:0} }
 .rhmeta{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:.95rem}
 .rhtempo{display:inline-flex;align-items:center;gap:8px}
 .rhstat{text-align:center;color:var(--muted);margin:8px 0 6px;min-height:1.4em}
 .rhpad{display:block;width:100%;min-height:120px;border-radius:18px;border:2px solid var(--accent);background:var(--surface-2);color:var(--accent);font:700 1.3rem/1 inherit;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
+.rhover{display:block;margin:8px auto 0}
 .rhpad.ready{background:var(--accent);color:#fff}
 .rhpad.hit{animation:rhhit .15s ease-out}
 @keyframes rhhit{from{background:var(--accent);color:#fff}}
@@ -769,7 +770,7 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .rgrand.thumb{border-left-width:1px}
 .rstaff path[data-st]{transition:fill .12s}
 .rstaff path.lit{fill:var(--good)}
-.rmode{flex-wrap:nowrap}
+.rmode{flex-wrap:wrap}
 .rmode .chip{white-space:nowrap}
 .rmode .chip svg{width:16px;height:16px;vertical-align:-3px}
 .rdue{display:inline-block;min-width:20px;padding:1px 6px;border-radius:999px;background:var(--mark);color:var(--on-mark);font-family:var(--font-mono);font-size:.72rem;line-height:1.4;text-align:center}
@@ -8000,7 +8001,7 @@ function rhSvg(p,o){
   p.ev.forEach((e,i)=>{ if(e.tie&&i+1<p.ev.length){ const a=xs[i]+NH/2+2, b=xs[i+1]+NH/2-2, mid=(a+b)/2; g+=`<path class="rhtie" d="M${a.toFixed(1)} 7Q${mid.toFixed(1)} 15 ${b.toFixed(1)} 7Q${mid.toFixed(1)} 12.5 ${a.toFixed(1)} 7Z"/>`; } });
   let tr=[]; p.ev.forEach((e,i)=>{ if(!e.trip){ tr=[]; return; } tr.push(i); if(tr.length===3){ const c=(xs[tr[0]]+xs[tr[2]])/2+SX; g+=`<text class="rhtrip" x="${c.toFixed(1)}" y="${TOP-4}">3</text>`; tr=[]; } });
   const W=end+4, num=(v,y)=>o.nosig?'':`<text class="rhsig" x="18" y="${y}">${v}</text>`;
-  return `<svg class="rhstaff" viewBox="0 -52 ${W.toFixed(1)} 74" style="max-width:${Math.round(W*2.1)}px" role="img" aria-label="${o.label||'A rhythm to tap'}">`
+  return `<svg class="rhstaff" viewBox="0 -52 ${W.toFixed(1)} 74" style="max-width:${Math.round(W*(o.scale||2.1))}px" role="img" aria-label="${o.label||'A rhythm to tap'}">`
     +`<line class="rhline" x1="2" x2="${W-2}" y1="0" y2="0"/>${num(m.top,-2)}${num(m.bot,17)}`
     +`<line class="rhbar" x1="${W-6}" x2="${W-6}" y1="-12" y2="12"/>${o.open?'':`<rect class="rhend" x="${W-4}" y="-12" width="3" height="24"/>`}`
     +`<g class="rhnotes">${g}</g></svg>`;
@@ -8015,7 +8016,7 @@ function rhBarsOf(p){
 // the card's staff: one line on a wide screen, a bar a line on a phone (CSS picks)
 function rhStaffHtml(p,st){
   const one=rhSvg(p,{st}); if(p.bars<2) return `<div class="rhwrap">${one}</div>`;
-  return `<div class="rhwrap rhwide">${one}</div><div class="rhwrap rhnarrow">${rhBarsOf(p).map((b,i)=>rhSvg(b.p,{st:st?st.slice(b.on0,b.on0+b.p.onsets.length):null,nosig:i>0,open:i<p.bars-1})).join('')}</div>`;
+  return `<div class="rhwrap rhwide">${one}</div><div class="rhwrap rhnarrow">${rhBarsOf(p).map((b,i)=>rhSvg(b.p,{st:st?st.slice(b.on0,b.on0+b.p.onsets.length):null,nosig:i>0,open:i<p.bars-1,scale:1.3})).join('')}</div>`;
 }
 // a card's question: a new pattern each time. Simple and compound cards are a cell: asked in one of the meters it
 // fits, with the cells before it; odd-meter cards are a meter
@@ -8894,28 +8895,50 @@ function rhClick(when,accent){
 // the beat groups' clicks from bar "from" (negative: the count-in) to the end
 function rhClicks(p,t0,from,all){ const spt=rhSpt(p.m); for(let b=from;b<p.bars;b++){ if(b>=0&&!all) break; p.m.starts.forEach((s,gi)=>rhClick(t0+(b*p.m.bar+s)*spt,gi===0)); } }
 function rhStatus(txt){ const el=document.getElementById('rhstat'); if(el) el.textContent=txt; }
+// when a tap was heard to happen, on the audio clock: the event's own time stamp, set against what the speakers are
+// playing at that moment (so the delay of the sound card and of the screen doesn't make every tap look late)
+function rhNow(e){
+  try{ const ts=actx.getOutputTimestamp&&actx.getOutputTimestamp();
+    if(ts&&ts.contextTime>0&&e&&e.timeStamp) return ts.contextTime+(e.timeStamp-ts.performanceTime)/1000; }catch(x){}
+  return actx.currentTime-(actx.outputLatency||0)-(actx.baseLatency||0);
+}
+// Start: one bar of clicks, then the clicks go on (with the metronome on) until the first tap. The first tap is
+// where the first note begins: the rhythm is timed from there, so starting a little later costs nothing
 function rhStart(again){
   if(!ensureAudio()||!RT||!RT.pat) return; rmStop();
   if(RM.set.sound==='piano'&&!rmSampled){ const w=rmLoadPiano(); if(w) w.then(()=>{ rmSampled=true; }); }
-  const p=RT.pat, spt=rhSpt(p.m), bar=p.m.bar*spt, t0=actx.currentTime+0.25+bar;
-  RT.rh={state:'count',t0,taps:[],again:!!again||RT.phase==='shown',end:t0+p.len*spt+0.3};
-  rhClicks(p,t0,-1,rhMetro());
-  // the count-in, beat by beat, then "Tap" on beat 1; the end a moment after the last bar
+  const p=RT.pat, spt=rhSpt(p.m), bar=p.m.bar*spt, c0=actx.currentTime+0.25, wait=4;
+  RT.rh={state:'count',c0,t0:null,taps:[],again:!!again||RT.phase==='shown'};
+  // the count-in bar always clicks; then "wait" more bars of clicks to come in on
+  for(let b=0;b<=wait;b++){ if(b&&!rhMetro()) break; p.m.starts.forEach((s,gi)=>rhClick(c0+b*bar+s*spt,gi===0)); }
   const now=actx.currentTime, ms=t=>Math.max(0,(t-now)*1000);
-  p.m.starts.forEach((s,gi)=>rmLitT.push(setTimeout(()=>rhStatus(`Count-in: ${gi+1}`),ms(t0-bar+s*spt))));
-  rmLitT.push(setTimeout(()=>{ if(RT&&RT.rh&&RT.rh.state==='count'){ RT.rh.state='tap'; rhStatus('Tap the rhythm'); } },ms(t0-0.05)));
-  rmLitT.push(setTimeout(rhFinish,ms(RT.rh.end)));
+  p.m.starts.forEach((s,gi)=>rmLitT.push(setTimeout(()=>rhStatus(`Count-in: ${gi+1}`),ms(c0+s*spt))));
+  rmLitT.push(setTimeout(()=>{ if(RT&&RT.rh&&RT.rh.state==='count'){ RT.rh.state='tap'; rhStatus('Tap the first note when you’re ready'); } },ms(c0+bar-0.05)));
+  // nobody tapped: back to Start
+  rmLitT.push(setTimeout(()=>{ if(RT&&RT.rh&&!RT.rh.taps.length&&RT.rh.state!=='done'){ rmStop(); RT.rh={state:'ready',again:RT.rh.again}; renderRead(); } },ms(c0+(wait+1)*bar+0.5)));
   renderRead();
 }
-function rhTap(){
+function rhTap(e){
   const r=RT&&RT.rh; if(!r) return;
-  if(r.state==='ready'||r.state==='done'){ if(r.state==='ready') rhStart(false); return; }
-  r.taps.push(actx.currentTime); const pad=document.querySelector('.rhpad'); if(pad){ pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit'); }
+  if(r.state==='ready'){ rhStart(r.again); return; }
+  if(r.state==='done') return;
+  const t=rhNow(e);
+  if(!r.taps.length){
+    // the first tap fixes beat 1: the waiting clicks stop, and the clicks of the rhythm itself are set from it (a
+    // sound set for a time on the audio clock is heard when the speakers' clock reaches it, the clock taps are read on)
+    const p=RT.pat, spt=rhSpt(p.m); r.t0=t-p.onsets[0]*spt; r.state='tap';
+    rmStop(); const now=actx.currentTime;
+    if(rhMetro()) for(let b=0;b<p.bars;b++) p.m.starts.forEach((s,gi)=>{ const w=r.t0+(b*p.m.bar+s)*spt; if(w>now+0.01) rhClick(w,gi===0); });
+    rhStatus('Tap the rhythm');
+    rmLitT.push(setTimeout(rhFinish,Math.max(0,(r.t0+p.len*spt+0.35-t)*1000)));
+  }
+  r.taps.push(t);
+  const pad=document.querySelector('.rhpad'); if(pad){ pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit'); }
 }
 function rhFinish(){
   const r=RT&&RT.rh; if(!r||r.state==='done'||r.state==='ready') return;
   const p=RT.pat, spt=rhSpt(p.m)*1000, beat=p.m.len[0]*spt;
-  const exp=p.onsets.map(t=>t*spt), taps=r.taps.map(t=>(t-r.t0)*1000).filter(t=>t>-beat/2);
+  const exp=p.onsets.map(t=>t*spt), taps=r.t0==null?[]:r.taps.map(t=>(t-r.t0)*1000).filter(t=>t>-beat/2);
   r.j=rhJudge(exp,taps,beat); r.tapsMs=taps; r.state='done';
   if(!r.again){ RT.phase='shown'; RT.pick=r.j.correct?'ok':'no'; rmAdvance(r.j.correct); }
   renderRead();
@@ -8941,8 +8964,9 @@ function rhCardHtml(c){
     h+=`<div class="rplay"><button type="button" class="btn rgood" data-rhplay="right">▶ Right rhythm</button><button type="button" class="btn${j.correct?'':' rbad'}" data-rhplay="yours">▶ Your taps</button><button type="button" class="btn" data-rhact="again">Tap it again</button></div>`;
     if(r.again) h+=`<div class="hint">Taps after the first are practice: only the first answer counts for its reviews.</div>`;
     h+=`<button type="button" class="btn primary" data-rmact="next">Next</button>`;
-  }else h+=`<div class="rhstat" id="rhstat" aria-live="polite">${r.state==='ready'?'Read it, then start: one bar of count-in, then tap each note where it begins':r.state==='count'?'Count-in':'Tap the rhythm'}</div>`
-    +`<button type="button" class="rhpad${r.state==='ready'?' ready':''}" data-rhpad>${r.state==='ready'?'Start':'Tap'}</button>`;
+  }else h+=`<div class="rhstat" id="rhstat" aria-live="polite">${r.state==='ready'?'Read it, then start: one bar of count-in, then tap each note where it begins. Timing starts from your first tap':r.state==='count'?'Count-in':r.taps.length?'Tap the rhythm':'Tap the first note when you’re ready'}</div>`
+    +`<button type="button" class="rhpad${r.state==='ready'?' ready':''}" data-rhpad>${r.state==='ready'?'Start':'Tap'}</button>`
+    +(r.state==='ready'?'':`<button type="button" class="btn sm rhover" data-rhact="over">Start over</button>`);
   return h+`</div>`;
 }
 function rmModeHtml(){
@@ -8959,7 +8983,7 @@ function rmTrainHtml(){
   if(c.kind==='rhythm'){
     h+=rhCardHtml(c);
     if(RT.practice) h+=`<div class="hint">Today’s reviews and new rhythms are done, so this is practice: it doesn’t change your review schedule.</div>`;
-    return h+`<div class="hint">Read the rhythm, then press Start (or Space): one bar of clicks, then tap the pad (or Space) where each note begins; rests and tied notes get no tap. A steady delay of the screen or speakers is allowed for. The rhythm is played only after you tap it. Each cell comes back after 1, 3, 7, 30 and 90 days; a new one comes in once the one before is right.</div>`;
+    return h+`<div class="hint">Read the rhythm, then press Start (or Space): one bar of clicks, then tap the pad (or Space) where each note begins: the rhythm is timed from your first tap, so you can come in when you’re ready, and Start over begins again before it’s judged; rests and tied notes get no tap. A steady delay of the screen or speakers is allowed for. The rhythm is played only after you tap it. Each cell comes back after 1, 3, 7, 30 and 90 days; a new one comes in once the one before is right.</div>`;
   }
   if(c.kind==='note'){
     const wrong=shown&&RT.pick!==c.answer;
@@ -9354,10 +9378,11 @@ $('rmbody').addEventListener('click',e=>{
   if(a==='another'){ RMV.ex=rmEarExample(rmCard(RMV.k),Math.random); renderRead(); rmEarPlay(RMV.ex); return; }
   if(t.hasAttribute('data-rmtap')){ if(RT&&RT.phase==='ask') rmReveal(); else rmJudge(true); }
 });
-$('rmbody').addEventListener('pointerdown',e=>{ if(e.target.closest('[data-rhpad]')){ e.preventDefault(); rhTap(); } });
+$('rmbody').addEventListener('pointerdown',e=>{ if(e.target.closest('[data-rhpad]')){ e.preventDefault(); rhTap(e); } });
 $('rmbody').addEventListener('click',e=>{
   const t=e.target.closest('[data-rhplay],[data-rhact],[data-rhtempo]'); if(!t) return; e.stopPropagation();
   if(t.dataset.rhplay) rhPlay(t.dataset.rhplay); else if(t.dataset.rhtempo) rhTempo(+t.dataset.rhtempo); else if(t.dataset.rhact==='again'){ RT.rh={state:'ready'}; rhStart(true); }
+  else if(t.dataset.rhact==='over'){ rmStop(); RT.rh={state:'ready',again:RT.rh&&RT.rh.again}; renderRead(); }
 },true);
 $('rmbody').addEventListener('change',e=>{
   const s=e.target.closest('[data-rmset]'); if(!s) return; const id=s.dataset.rmset, list=RM.set.sets.filter(x=>x!==id);
@@ -9382,7 +9407,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){ if(RMV) navBack(rmBack); return; }
   if(RMV||!RT) return; const c=rmCard(RT.k);
   if(c.kind==='rhythm'){ const r=RT.rh||{};
-    if(e.key===' '&&r.state!=='done'){ e.preventDefault(); if(!e.repeat) rhTap(); }
+    if(e.key===' '&&r.state!=='done'){ e.preventDefault(); if(!e.repeat) rhTap(e); }
     else if(r.state==='done'&&e.key==='Enter'){ e.preventDefault(); rmNext(); }
     return; }
   if(c.kind==='note'){ const L=e.key.toUpperCase(); if(RT.phase==='ask'&&/^[A-G]$/.test(L)){ e.preventDefault(); rmLetter(L); } else if(RT.phase==='shown'&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); clearTimeout(rmTimer); rmNext(); } return; }
