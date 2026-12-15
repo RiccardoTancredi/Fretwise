@@ -155,6 +155,30 @@ svg .mk-sel circle.c{fill:var(--pearl);fill-opacity:.92} svg .mk-sel text{fill:#
 .key.bad{background:var(--bad);color:var(--on-bad);border-color:var(--bad)}
 .key:disabled{cursor:default}
 .key:disabled:not(.good):not(.bad){opacity:.55}
+.key.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.ivpad{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.ivpad .key{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px}
+.ivpad .key small{font:500 .7rem/1.1 var(--font-sans,inherit);opacity:.8}
+.qpad{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;margin-bottom:6px}
+#answer>.eyebrow{margin:8px 0 4px}
+.formwrap{display:grid;gap:10px}
+.fgroup{margin:14px 0 2px;font-size:1.05rem}
+.frow{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px;background:var(--surface)}
+.fhead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.fbtns{display:inline-flex;gap:6px}
+.fdegs,.fnotes{display:flex;flex-wrap:wrap;gap:6px;font-family:var(--font-mono)}
+.fnotes span{min-width:2.2em;text-align:center;color:var(--muted)}
+.fdeg{display:inline-block;min-width:2.2em;text-align:center;padding:2px 6px;border-radius:8px;background:var(--surface-2);font-family:var(--font-mono);font-weight:600}
+.fdeg.alt{background:var(--accent);color:#fff}
+.fgrid{display:grid;gap:6px;margin:10px 0}
+.frow1,.frowd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:360px;margin:0 auto;width:100%}
+.frow1 .fdeg{grid-column:2;padding:8px}
+.fdbtn{border:1px solid var(--line);border-radius:10px;min-height:42px;background:var(--surface-2);font:600 1rem var(--font-mono)}
+.fdbtn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.fdbtn.good{background:var(--good);color:var(--on-good);border-color:var(--good)}
+.fdbtn.bad{background:var(--bad);color:var(--on-bad);border-color:var(--bad)}
+.fdbtn.miss{border:2px dashed var(--good)}
+.rfocus{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;background:var(--surface-2);margin:8px 0;font-size:.95rem}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .btn{border:1px solid var(--line);background:var(--surface-2);border-radius:10px;padding:10px 16px;font-weight:700;min-height:44px}
 .btn:hover{border-color:var(--accent)}
@@ -906,7 +930,10 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
       <button role="tab" data-mode="chord" aria-selected="false">Chords</button>
       <button role="tab" data-mode="iv" aria-selected="false">Intervals</button>
       <button role="tab" data-mode="scale" aria-selected="false">Scales</button>
+      <button role="tab" data-mode="triad" aria-selected="false">Triads</button>
+      <button role="tab" data-mode="voicing" aria-selected="false">Voicings</button>
       <span class="theory-label">Theory</span>
+      <button role="tab" data-mode="formula" aria-selected="false">Scale formulas</button>
       <button role="tab" data-mode="circle" aria-selected="false">Circle<span class="long"> of 5ths</span></button>
       <button role="tab" data-mode="library" aria-selected="false">All Chords</button>
       <button role="tab" data-mode="fit" aria-selected="false">Scale finder</button>
@@ -1246,7 +1273,8 @@ function octaveLinks(ps){
 const S={
   inst:'guitar', mode:'name', acc:'sharp', naturalsOnly:false, allPc:0, ivMode:'interval',
   intervals:['m3','M3','P4','P5','P8'], scales:['minp','maj'], scaleRootPcs:ALL12.slice(), scaleArea:'box', scalePos:[1], circle:{i:0,minor:false,scale:'',chord:null}, roundLen:10, sound:true,
-  chordGroupsBy:{guitar:['triad'],ukulele:['triad','seventh']}, ivAll:false, chordShapes:2, rootBass:{guitar:true,ukulele:false},
+  chordGroupsBy:{guitar:['triad'],ukulele:['triad','seventh']}, ivAll:false, ivAsk:'find',
+  triad:{ask:'name',quals:['maj','m'],invs:[0,1,2]}, voic:{ask:'name',fams:['caged']}, formRoot:0, chordShapes:2, rootBass:{guitar:true,ukulele:false},
   by:{guitar:{fretStart:0,fretEnd:12,strings:[true,true,true,true,true,true]},
       ukulele:{fretStart:0,fretEnd:12,strings:[true,true,true,true]}}
 };
@@ -1262,7 +1290,7 @@ function load(){
     const st=d.settings||{};
     // older versions kept a single (guitar) range and string list at the top level
     if(st.fretStart!=null&&!st.by){ S.by.guitar.fretStart=st.fretStart; S.by.guitar.fretEnd=st.fretEnd; if(Array.isArray(st.strings)&&st.strings.length===6) S.by.guitar.strings=st.strings; }
-    ['mode','lastView','acc','naturalsOnly','allPc','ivMode','ivAll','intervals','scales','scaleRootPcs','scaleArea','scalePos','circle','library','tuner','fit','roundLen','sound','chordShapes','inst','setT'].forEach(k=>{ if(st[k]!=null) S[k]=st[k]; });
+    ['mode','lastView','acc','naturalsOnly','allPc','ivMode','ivAll','intervals','scales','scaleRootPcs','scaleArea','scalePos','circle','library','tuner','fit','roundLen','sound','chordShapes','inst','setT','ivAsk','triad','voic','formRoot'].forEach(k=>{ if(st[k]!=null) S[k]=st[k]; });
     // scales used to live under Intervals
     if(S.mode==='iv'&&S.ivMode==='scale'){ S.mode='scale'; S.ivMode='interval'; }
     S.roundLen=validRoundLength(S.roundLen)||10;
@@ -1280,7 +1308,7 @@ function save(){ try{ LOCAL.setItem(STORE, JSON.stringify({settings:S, statsAll}
 // the accuracy map and totals are saved to the account too, so they survive this browser's storage
 let fbDoc=null, fbT=null, fbSettingsIn=false;
 // the practice settings go with it, so every device trains the same way; setT says when they last changed
-const S_SYNC=['acc','naturalsOnly','ivAll','intervals','scales','scaleRootPcs','scaleArea','scalePos','roundLen','sound','chordShapes','chordGroupsBy','rootBass','by'];
+const S_SYNC=['ivAsk','triad','voic','acc','naturalsOnly','ivAll','intervals','scales','scaleRootPcs','scaleArea','scalePos','roundLen','sound','chordShapes','chordGroupsBy','rootBass','by'];
 const syncedSettings=()=>JSON.parse(JSON.stringify(Object.fromEntries(S_SYNC.map(k=>[k,S[k]]))));
 function applySettings(st){
   S_SYNC.forEach(k=>{ const v=st[k]; if(v==null) return;
@@ -1571,6 +1599,9 @@ function makeQuestion(){
   }
   if(S.mode==='chord') return makeChordQ();
   if(S.mode==='scale') return makeScaleQ();
+  if(S.mode==='triad'){ const q=makeTriadQ(); if(q) return q; }
+  if(S.mode==='voicing'){ const q=makeVoicingQ(); if(q) return q; }
+  if(S.mode==='iv'&&S.ivAsk==='name'&&!S.ivAll){ const q=makeIvNameQ(); if(q) return q; }
   {
     const ivs=INTERVALS.filter(i=>S.intervals.indexOf(i.id)>=0);
     for(let t=0;t<40;t++){
@@ -2022,7 +2053,7 @@ function questionReplacer(k,v){
 }
 function questionReviver(k,v){ return v&&v.fwCollection==='Map'?new Map(v.values):v&&v.fwCollection==='Set'?new Set(v.values):v; }
 function storeRound(){
-  if(!round||(!Q&&phase!=='summary')||['circle','library','tuner','fit'].includes(S.mode)||Q&&Q.practice&&Q.practice.mode!==S.mode) return;
+  if(!round||(!Q&&phase!=='summary')||['circle','library','tuner','fit','formula'].includes(S.mode)||Q&&Q.practice&&Q.practice.mode!==S.mode) return;
   const a=roundsAll(), prev=a[roundKey()], rec={results:round.results,n:S.roundLen,counted:!!round.counted,t:Date.now(),phase,
     feedback:$('feedback').textContent,feedbackClass:($('feedback').className.split(' ').find(c=>['good','bad','info'].includes(c))||''),
     question:Q?JSON.stringify(Q,questionReplacer):null,elapsed:phase==='ask'?Math.max(0,performance.now()-qStart):Q&&Q.elapsed||0};
@@ -2047,7 +2078,7 @@ function roundsTake(d){
   try{ LOCAL.setItem(ROUNDS_KEY,JSON.stringify(a)); }catch(e){}
   if(mine) roundsPush();
   // the round on screen moved on elsewhere: show it as it is there (not in the middle of a timed run)
-  if(here&&view==='app'&&!['circle','library','tuner','fit'].includes(S.mode)&&!(S.mode==='all'&&phase==='ask')) newRound(false);
+  if(here&&view==='app'&&!['circle','library','tuner','fit','formula'].includes(S.mode)&&!(S.mode==='all'&&phase==='ask')) newRound(false);
 }
 async function connectRounds(db,uid){
   try{ const ref=db.doc('data/users/'+uid+'/rounds'), sn=await ref.get(); rdDoc=ref; roundsTake(sn.exists?sn.data():null);
@@ -2080,7 +2111,7 @@ function newRound(fresh){
 }
 function practiceSettingsChanged(){
   clearTimeout(advTimer); S.setT=Date.now(); save(); renderSettings();
-  if(!round||!Q||['library','circle','tuner','fit'].includes(S.mode)){ render(); return; }
+  if(!round||!Q||['library','circle','tuner','fit','formula'].includes(S.mode)){ render(); return; }
   if(S.mode!=='all'&&round.results.length>=S.roundLen) return showSummary();
   if(phase==='summary') return nextQuestion();
   storeRound(); render();
@@ -2258,6 +2289,12 @@ function onCell(s,f){
     if(document.getElementById('feedback').classList.contains('bad')) setFeedback('','');
     render(); return;
   }
+  if(Q.type==='triB'||Q.type==='voB'){
+    if(Q.type==='triB'&&Q.set.indexOf(s)<0){ setFeedback('info',`This triad goes on the strings ${setName(Q.set)}.`); return; }
+    if(Q.sel.get(s)===f) Q.sel.delete(s); else { Q.sel.set(s,f); play(m); }
+    if(document.getElementById('feedback').classList.contains('info')) setFeedback('','');
+    render(); return;
+  }
   if(Q.type==='ivA'){
     if(s===Q.root.s&&f===Q.root.f) return;
     const k=key(s,f); if(Q.found.has(k)||Q.wrong.some(w=>w.s===s&&w.f===f)) return;
@@ -2307,6 +2344,8 @@ function giveUp(){
   }
   else if(Q.type==='ivA'){ setFeedback('bad',`You found ${Q.found.size} of ${Q.targets.length}. The ${Q.iv.name} of ${rootNm(Q)} is ${ivTarget(Q)}; the rest are outlined.`); finish(false,`every ${Q.iv.name} of ${rootNm(Q)}`,(Q.found.size-Q.wrong.length)/Q.targets.length); }
   else if(Q.type==='iv'){ setFeedback('bad',`The ${Q.iv.name} of ${rootNm(Q)} is ${ivTarget(Q)}.`); play(midiOf(Q.root.s,Q.root.f)); play(midiOf(Q.targets[0].s,Q.targets[0].f),0.45); finish(false,`${Q.iv.name} of ${rootNm(Q)}`); }
+  else if(Q.type==='triB'){ const q=TRI_BY[Q.q]; Q.checked={fr:null,ok:false}; setFeedback('bad',`One way to play ${triChord(q,Q.rootPc)}, ${TRI_INV[Q.inv]}, is outlined.`); strum(triFrets(Q.set,Q.shapes[0].fr)); finish(false,`${triChord(q,Q.rootPc)} · ${TRI_INV[Q.inv]} on ${setName(Q.set)}`); }
+  else if(Q.type==='voB'){ const v=V_BY[Q.vk]; Q.checked={best:Q.places[0],ok:false}; setFeedback('bad',`The grip is outlined, with each note’s chord tone. ${vName(v,Q.rootPc)}, ${v.name}.`); strum(Q.places[0]); finish(false,`${vName(v,Q.rootPc)} · ${v.name}`); }
   else if(Q.type==='chord'){
     setFeedback('bad',`${chordName(Q)} is ${chordSpelling(Q)}. Here are some shapes to learn.`);
     Q.checked=null; const o=otherShapes(); Q.show=o.length?{src:'g',i:0}:(Q.found.length?{src:'u',i:0}:null);
@@ -2337,6 +2376,240 @@ function replay(){
   else if(Q.type==='scale') playScale();
   else if(Q.type==='findA') playSeq([...new Set(Q.targets.map(p=>midiOf(p.s,p.f)))].sort((a,b)=>a-b),0.32);
   else if(Q.type==='chord'){ const fr=shownFrets()||selToFrets(Q.sel); strum(fr); }
+  else if(Q.type==='ivN'){ play(midiOf(Q.root.s,Q.root.f)); play(midiOf(Q.tgt.s,Q.tgt.f),0.45); }
+  else if(Q.type==='triN') strum(triFrets(Q.set,Q.fr));
+  else if(Q.type==='voN') strum(Q.fr);
+  else if(Q.type==='triB') strum(triFrets(Q.set,Q.shapes[0].fr));
+  else if(Q.type==='voB') strum(Q.checked&&Q.checked.best||Q.places[0]);
+}
+
+/* ---------- triads on string sets, voicing families, naming intervals (after Tonic's guitar exercises) ---------- */
+// triads: three adjacent strings, one note each, in close position; the lowest note gives the inversion
+const TRI_Q=[{id:'maj',name:'major',sym:'',semi:[0,4,7],deg:['R','3','5']},{id:'m',name:'minor',sym:'m',semi:[0,3,7],deg:['R','♭3','5']},
+  {id:'dim',name:'diminished',sym:'dim',semi:[0,3,6],deg:['R','♭3','♭5']},{id:'aug',name:'augmented',sym:'aug',semi:[0,4,8],deg:['R','3','♯5']}];
+const TRI_BY=Object.fromEntries(TRI_Q.map(q=>[q.id,q]));
+const TRI_INV=['root position','1st inversion','2nd inversion'];
+const triSets=()=>INST.id==='guitar'?[[0,1,2],[1,2,3],[2,3,4],[3,4,5]]:[[0,1,2],[1,2,3]];
+const setName=set=>set.map(s=>STRINGS[s].short).join(' ');
+const chordOf=id=>CHORDS.find(c=>c.id===id)||V_EXTRA[id];
+const triChord=(q,rp)=>{ const r=chordRootName(rp,chordOf(q.id)); return q.id==='maj'?r+' major':r+q.sym; };
+// every close triad of this root, quality and inversion on a string set inside the frets shown, within a four-fret
+// reach (open strings only low on the neck). On a re-entrant ukulele the lowest pitch, not the lowest string, decides
+function triShapes(rp,q,inv,set,range){
+  const tones=q.semi.map(x=>(rp+x)%12), out=[];
+  const opts=set.map(s=>{ const o=[]; for(let f=range.fretStart;f<=range.fretEnd;f++){ const t=tones.indexOf(pcOf(s,f)); if(t>=0) o.push([f,t]); } return o; });
+  for(const a of opts[0]) for(const b of opts[1]) for(const c of opts[2]){
+    const fr=[a[0],b[0],c[0]], ts=[a[1],b[1],c[1]]; if(new Set(ts).size<3) continue;
+    if(!triPlayable(fr)) continue;
+    const ok=triCheck(set,fr,q,rp); if(ok&&ok.inv===inv) out.push({fr,ts});
+  }
+  return out;
+}
+const triPlayable=fr=>{ const fd=fr.filter(f=>f>0); return !fd.length||(Math.max(...fd)-Math.min(...fd)<=4&&(fr.every(f=>f>0)||Math.max(...fd)<=4)); };
+// what three notes on a set make: null unless they are the triad's three tones in close position; else its inversion
+function triCheck(set,fr,q,rp){
+  const tones=q.semi.map(x=>(rp+x)%12), m=set.map((s,i)=>midiOf(s,fr[i])), ts=set.map((s,i)=>tones.indexOf(pcOf(s,fr[i])));
+  if(ts.some(t=>t<0)||new Set(ts).size<3) return null;
+  const lo=Math.min(...m); if(Math.max(...m)-lo>=12) return null;
+  return {inv:ts[m.indexOf(lo)],ts};
+}
+function makeTriadQ(){
+  const T=S.triad, quals=TRI_Q.filter(q=>T.quals.indexOf(q.id)>=0), roots=S.naturalsOnly?NATURAL:ALL12, range=C();
+  const sets=triSets().filter(set=>set.every(s=>C().strings[s]!==false));
+  for(let t=0;t<60;t++){
+    const q=rnd(quals), inv=rnd(T.invs), set=rnd(sets.length?sets:triSets()), rp=rnd(roots), shapes=triShapes(rp,q,inv,set,range);
+    if(!shapes.length) continue;
+    const base={q:q.id,inv,set,rootPc:rp,rootName:chordRootName(rp,chordOf(q.id))};
+    if(T.ask==='build') return Object.assign(base,{type:'triB',shapes,sel:new Map(),checked:null});
+    const sh=rnd(shapes); return Object.assign(base,{type:'triN',fr:sh.fr,ts:sh.ts,pr:null,pq:null});
+  }
+  return null;
+}
+
+// voicings: movable grips, one note per string, as offsets in half steps from the lowest note (guitar only)
+const V_EXTRA={'7sus4':{id:'7sus4',sym:'7sus4',name:'dominant 7th sus4',t:[[0,'1',1],[5,'4',1],[7,'5',0],[10,'♭7',1]]}};
+const V_TUNE=[40,45,50,55,59,64];
+const V_QUAL={major:'maj',minor:'m',sus2:'sus2',sus4:'sus4',dom7:'7',min7:'m7',maj7:'maj7',dom7sus4:'7sus4',half_dim7:'m7b5',maj6:'6',min6:'m6',add9:'add9',dom9:'9',maj9:'maj9',min9:'m9',dom13:'13',dom7b9:'7b9',dom7s9:'7s9'};
+const V_SEV={maj7:{semi:[0,4,7,11],deg:['R','3','5','7']},dom7:{semi:[0,4,7,10],deg:['R','3','5','♭7']},min7:{semi:[0,3,7,10],deg:['R','♭3','5','♭7']},half_dim7:{semi:[0,3,6,10],deg:['R','♭3','♭5','♭7']}};
+const V_FAMS=[['caged','CAGED & sus'],['barre7','Barre 7ths'],['shell','Shells'],['drop2','Drop-2'],['drop3','Drop-3'],['extended','6ths & extended']];
+const tStr=s=>6-s;   // Tonic counts strings 6 (low E) to 1; here 0 is the low E
+function vGrip(key,fam,q,name,grp,short,grip,degs){
+  const d=degs.split(' '), played=[]; [...grip].forEach((f,i)=>{ if(f!=='x') played.push([i,+f,d[i]]); });
+  const m0=V_TUNE[played[0][0]]+played[0][1];
+  return {key,fam,ch:V_QUAL[q],name,grp,short,notes:played.map(([s,f,dg])=>({s,off:V_TUNE[s]+f-m0,deg:dg}))};
+}
+function vTones(key,fam,q,name,grp,short,strings,tones){
+  const c=V_SEV[q], offs=[c.semi[tones[0]]];
+  tones.slice(1).forEach(t=>{ let x=c.semi[t]; while(x<=offs[offs.length-1]) x+=12; offs.push(x); });
+  return {key,fam,ch:V_QUAL[q],name,grp,short,notes:strings.map((s,i)=>({s:tStr(s),off:offs[i]-offs[0],deg:c.deg[tones[i]]}))};
+}
+function vDrop(q,kind,inv,strings,grp){
+  const c=V_SEV[q];
+  for(let start=0;start<4;start++){
+    let v=c.semi.map((x,i)=>[x+(i<start?12:0),i]).sort((a,b)=>a[0]-b[0]);
+    const dr=v[v.length-kind]; v=v.filter(x=>x!==dr).concat([[dr[0]-12,dr[1]]]).sort((a,b)=>a[0]-b[0]);
+    if(v[0][1]===inv) return {key:`drop${kind}:${strings.join('')}:${q}:${inv}`,fam:'drop'+kind,ch:V_QUAL[q],name:`drop-${kind}, ${['root position','1st inversion','2nd inversion','3rd inversion'][inv]}`,grp,short:['root','1st inv','2nd inv','3rd inv'][inv],
+      notes:strings.map((s,i)=>({s:tStr(s),off:v[i][0]-v[0][0],deg:c.deg[v[i][1]]}))};
+  }
+}
+const E6='Root on the 6th string', A5='Root on the 5th string';
+const VOICINGS=[
+  vGrip('caged:C:major','caged','major','C shape','Major','C','x32010','x R 3 5 R 3'),
+  vGrip('caged:A:major','caged','major','A shape','Major','A','x02220','x R 5 R 3 5'),
+  vGrip('caged:G:major','caged','major','G shape','Major','G','320003','R 3 5 R 3 R'),
+  vGrip('caged:E:major','caged','major','E shape','Major','E','022100','R 5 R 3 5 R'),
+  vGrip('caged:D:major','caged','major','D shape','Major','D','xx0232','x x R 5 R 3'),
+  vGrip('caged:A:minor','caged','minor','Am shape','Minor','Am','x02210','x R 5 R ♭3 5'),
+  vGrip('caged:E:minor','caged','minor','Em shape','Minor','Em','022000','R 5 R ♭3 5 R'),
+  vGrip('caged:D:minor','caged','minor','Dm shape','Minor','Dm','xx0231','x x R 5 R ♭3'),
+  vGrip('caged:A:sus2','caged','sus2','A shape sus2','Sus','Asus2','x02200','x R 5 R 2 5'),
+  vGrip('caged:A:sus4','caged','sus4','A shape sus4','Sus','Asus4','x02230','x R 5 R 4 5'),
+  vGrip('caged:E:sus4','caged','sus4','E shape sus4','Sus','Esus4','022200','R 5 R 4 5 R'),
+  vGrip('caged:D:sus2','caged','sus2','D shape sus2','Sus','Dsus2','xx0230','x x R 5 R 2'),
+  vGrip('caged:D:sus4','caged','sus4','D shape sus4','Sus','Dsus4','xx0233','x x R 5 R 4'),
+  vGrip('barre:E:dom7','barre7','dom7','E-form barre',E6,'7','020100','R 5 ♭7 3 5 R'),
+  vGrip('barre:E:min7','barre7','min7','E-form barre',E6,'m7','020000','R 5 ♭7 ♭3 5 R'),
+  vGrip('barre:E:dom7sus4','barre7','dom7sus4','E-form barre',E6,'7sus4','020200','R 5 ♭7 4 5 R'),
+  vGrip('barre:A:maj7','barre7','maj7','A-form barre',A5,'maj7','x02120','x R 5 7 3 5'),
+  vGrip('barre:A:dom7','barre7','dom7','A-form barre',A5,'7','x02020','x R 5 ♭7 3 5'),
+  vGrip('barre:A:min7','barre7','min7','A-form barre',A5,'m7','x02010','x R 5 ♭7 ♭3 5'),
+  vGrip('barre:A:dom7sus4','barre7','dom7sus4','A-form barre',A5,'7sus4','x02030','x R 5 ♭7 4 5'),
+  ...[['6:R37',[6,5,4],[0,1,3],'R-3-7',E6],['6:R73',[6,4,3],[0,3,1],'R-7-3',E6],['5:R37',[5,4,3],[0,1,3],'R-3-7',A5],['5:R73',[5,3,2],[0,3,1],'R-7-3',A5]]
+    .flatMap(([form,st,to,ord,where])=>['maj7','dom7','min7'].map(q=>vTones(`shell:${form}:${q}`,'shell',q,`shell ${ord}, ${where.toLowerCase()}`,where,ord,st,to))),
+  ...['maj7','dom7','min7','half_dim7'].flatMap(q=>[0,1,2,3].map(inv=>vDrop(q,2,inv,[4,3,2,1],'Strings D G B E'))),
+  ...[[[6,4,3,2],E6],[[5,3,2,1],A5]].flatMap(([st,g])=>['maj7','dom7','min7','half_dim7'].map(q=>vDrop(q,3,0,st,g))),
+  vGrip('ext:6:maj6','extended','maj6','6, root on the 6th string','6ths','6 (E)','3x243x','R x 6 3 5 x'),
+  vGrip('ext:5:maj6','extended','maj6','6, root on the 5th string','6ths','6 (A)','x32213','x R 3 6 R 5'),
+  vGrip('ext:6:min6','extended','min6','m6, root on the 6th string','6ths','m6 (E)','3x233x','R x 6 ♭3 5 x'),
+  vGrip('ext:5:min6','extended','min6','m6, root on the 5th string','6ths','m6 (A)','x31213','x R ♭3 6 R 5'),
+  vGrip('ext:4:add9','extended','add9','add9, root on the 4th string','9ths','add9','xx5435','x x R 3 5 9'),
+  vGrip('ext:5:dom9','extended','dom9','9, root on the 5th string','9ths','9','x32333','x R 3 ♭7 9 5'),
+  vGrip('ext:5:maj9','extended','maj9','maj9, root on the 5th string','9ths','maj9','x3243x','x R 3 7 9 x'),
+  vGrip('ext:5:min9','extended','min9','m9, root on the 5th string','9ths','m9','x31333','x R ♭3 ♭7 9 5'),
+  vGrip('ext:6:dom13','extended','dom13','13, root on the 6th string','13ths & altered','13','3x345x','R x ♭7 3 13 x'),
+  vGrip('ext:5:dom7b9','extended','dom7b9','7♭9, root on the 5th string','13ths & altered','7♭9','x3232x','x R 3 ♭7 ♭9 x'),
+  vGrip('ext:5:dom7s9','extended','dom7s9','7♯9, root on the 5th string','13ths & altered','7♯9','x3234x','x R 3 ♭7 ♯9 x')
+];
+const V_BY=Object.fromEntries(VOICINGS.map(v=>[v.key,v]));
+const vName=(v,rp)=>{ const ch=chordOf(v.ch), r=chordRootName(rp,ch); return ch.id==='maj'?r+' major':r+ch.sym; };
+const vRootOff=v=>v.notes.find(n=>n.deg==='R').off;
+// every place on the neck shown where the grip has this root: a frets array, −1 for strings not played
+function vPlaces(v,rp,range){
+  const out=[], s0=v.notes[0].s;
+  for(let b=0;b<=15;b++){
+    const bass=V_TUNE[s0]+b; if((bass+vRootOff(v))%12!==rp) continue;
+    const fr=new Array(6).fill(-1); let ok=true;
+    v.notes.forEach(n=>{ const f=bass+n.off-V_TUNE[n.s]; if(f<range.fretStart||f>range.fretEnd) ok=false; fr[n.s]=f; });
+    if(ok) out.push(fr);
+  }
+  return out;
+}
+function makeVoicingQ(){
+  const fams=S.voic.fams, pool=VOICINGS.filter(v=>fams.indexOf(v.fam)>=0), roots=S.naturalsOnly?NATURAL:ALL12;
+  for(let t=0;t<80;t++){
+    const v=rnd(pool), rp=rnd(roots), pl=vPlaces(v,rp,C()); if(!pl.length) continue;
+    const base={vk:v.key,rootPc:rp,rootName:chordRootName(rp,chordOf(v.ch))};
+    if(S.voic.ask==='build') return Object.assign(base,{type:'voB',places:pl,sel:new Map(),checked:null});
+    return Object.assign(base,{type:'voN',fr:rnd(pl),pr:null,pq:null});
+  }
+  return null;
+}
+// the chord kinds a "name it" question offers: those of the families turned on
+const voQuals=()=>[...new Set(VOICINGS.filter(v=>S.voic.fams.indexOf(v.fam)>=0).map(v=>v.ch))];
+const triQuals=()=>TRI_Q.filter(q=>S.triad.quals.indexOf(q.id)>=0).map(q=>q.id);
+const qualLabel=id=>{ const c=chordOf(id); return id==='maj'?'major':id==='m'?'minor':c.sym; };
+
+// name it (triads and voicings): a root and a kind, half the credit each; an augmented triad has three roots
+function answerChordName(kind,v){
+  if(phase!=='ask'||!Q||(Q.type!=='triN'&&Q.type!=='voN')) return;
+  if(kind==='r') Q.pr=+v; else Q.pq=v; render();
+  if(Q.pr==null||Q.pq==null) return;
+  const qid=Q.type==='triN'?Q.q:V_BY[Q.vk].ch, roots=qid==='aug'?[0,4,8].map(x=>(Q.rootPc+x)%12):[Q.rootPc];
+  const rOk=roots.indexOf(Q.pr)>=0, qOk=Q.pq===qid, ok=rOk&&qOk;
+  const name=Q.type==='triN'?triChord(TRI_BY[Q.q],Q.rootPc):vName(V_BY[Q.vk],Q.rootPc);
+  const what=Q.type==='triN'?`${TRI_INV[Q.inv]} on ${setName(Q.set)}`:V_BY[Q.vk].name;
+  strum(Q.type==='triN'?triFrets(Q.set,Q.fr):Q.fr);
+  setFeedback(ok?'good':'bad',ok?`Yes: ${name}, ${what}.`:`It’s ${name}, ${what}.${rOk?' The root was right.':qOk?' The kind of chord was right.':''}`);
+  finish(ok,`${name} · ${what}`,(rOk?0.5:0)+(qOk?0.5:0));
+}
+const triNearest=(q,fr)=>q.shapes.reduce((a,b)=>{ const d=x=>x.fr.reduce((t,f,i)=>t+Math.abs(f-fr[i]),0); return d(b)<d(a)?b:a; });
+const triFrets=(set,fr)=>{ const a=new Array(NS).fill(-1); set.forEach((s,i)=>{ a[s]=fr[i]; }); return a; };
+// build it: one note per string, then Check
+function checkTriad(){
+  if(phase!=='ask'||Q.type!=='triB') return;
+  if(Q.sel.size<3){ setFeedback('info',`Place one note on each of the strings ${setName(Q.set)}.`); return; }
+  const fr=Q.set.map(s=>Q.sel.get(s)), q=TRI_BY[Q.q], r=triCheck(Q.set,fr,q,Q.rootPc), name=triChord(q,Q.rootPc);
+  const ok=!!(r&&r.inv===Q.inv), tones=q.semi.map(x=>(Q.rootPc+x)%12), right=fr.filter((f,i)=>tones.indexOf(pcOf(Q.set[i],f))>=0).length;
+  Q.checked={fr,ok}; strum(triFrets(Q.set,fr));
+  setFeedback(ok?'good':'bad',ok?`Yes: ${name}, ${TRI_INV[Q.inv]}.`
+    :r?`Those are the notes of ${name}, but in ${TRI_INV[r.inv]}: the lowest note decides. One way to play it is outlined.`
+    :`${right} of 3 notes belong to ${name}${right===3?', but not as a close triad (all three within an octave)':''}. One way to play it is outlined.`);
+  finish(ok,`${name} · ${TRI_INV[Q.inv]} on ${setName(Q.set)}`,ok?1:right/6);
+}
+function checkVoicing(){
+  if(phase!=='ask'||Q.type!=='voB') return;
+  const v=V_BY[Q.vk], mine=selToFrets(Q.sel); if(!Q.sel.size){ setFeedback('info','Place the notes of the grip, one per string.'); return; }
+  let best=null, bs=-1; Q.places.forEach(p=>{ let m=0; for(let s=0;s<6;s++) if(p[s]>=0&&mine[s]===p[s]) m++; const extra=mine.filter((f,s)=>f>=0&&p[s]!==f).length; const sc=m-extra; if(sc>bs){ bs=sc; best=p; } });
+  const ok=mine.every((f,s)=>f===best[s]), n=v.notes.length, name=vName(v,Q.rootPc);
+  Q.checked={best,ok}; strum(mine);
+  setFeedback(ok?'good':'bad',ok?`Yes: ${name}, ${v.name}.`:`Not quite: the grip is outlined, with each note’s chord tone. ${name}, ${v.name}.`);
+  finish(ok,`${name} · ${v.name}`,ok?1:Math.max(0,bs)/n);
+}
+// name the interval: a root and a second dot in reach of it
+function makeIvNameQ(){
+  const ivs=INTERVALS.filter(i=>S.intervals.indexOf(i.id)>=0);
+  for(let t=0;t<60;t++){
+    const iv=rnd(ivs), root=rnd(positions(false)), rp=pcOf(root.s,root.f), tp=(rp+iv.semi)%12;
+    const near=positions(false,x=>x===tp).filter(p=>!(p.s===root.s&&p.f===root.f)&&Math.abs(p.f-root.f)<=4&&midiOf(p.s,p.f)-midiOf(root.s,root.f)===iv.semi);
+    if(!near.length) continue;
+    return {type:'ivN',root,iv,rootPc:rp,rootName:ivRootName(rp,iv),targetPc:tp,tgt:rnd(near),pick:null};
+  }
+  return null;
+}
+function answerIvName(id){
+  if(phase!=='ask'||!Q||Q.type!=='ivN') return;
+  Q.pick=id; const ok=id===Q.iv.id, got=INTERVALS.find(i=>i.id===id);
+  play(midiOf(Q.root.s,Q.root.f)); play(midiOf(Q.tgt.s,Q.tgt.f),0.45);
+  setFeedback(ok?'good':'bad',ok?`Yes: from ${rootNm(Q)} up to ${ivTarget(Q)} is a ${Q.iv.name}.`:`It’s a ${Q.iv.name}: ${rootNm(Q)} up to ${ivTarget(Q)}. You said ${got.name}.`);
+  finish(ok,`${Q.iv.name} from ${rootNm(Q)}`);
+}
+
+/* ---------- theory: scale formulas, each against the major scale ---------- */
+const FORM_NOTE={maj:'The reference: every other formula is measured against it.',min:'Major with ♭3, ♭6 and ♭7. Also Aeolian, the 6th mode of major.',
+  hmin:'Natural minor with a raised 7th (♮7): it gives minor keys a major V chord.',mmin:'Natural minor with ♮6 and ♮7, which is major with ♭3 (the jazz melodic minor, the same going up and down).',
+  majp:'Major without the 4th and the 7th: no half steps.',minp:'Natural minor without the 2nd and the ♭6.',blues:'Minor pentatonic plus the ♭5, the blue note.',
+  dor:'Natural minor with ♮6. 2nd mode of major: D Dorian has the notes of C major.',phr:'Natural minor with ♭2. 3rd mode of major: E Phrygian has the notes of C major.',
+  lyd:'Major with ♯4: the brightest mode. 4th mode of major: F Lydian has the notes of C major.',mix:'Major with ♭7. 5th mode of major: G Mixolydian has the notes of C major.',
+  loc:'Natural minor with ♭2 and ♭5: the darkest mode. 7th mode of major: B Locrian has the notes of C major.',
+  phrd:'Phrygian with a major 3rd. 5th mode of harmonic minor.',lydd:'Lydian with ♭7, or Mixolydian with ♯4. 4th mode of melodic minor.',
+  alt:'Every alteration of a dominant chord, ♭9 ♯9 ♯11 ♭13 (written ♭2 ♯2 ♯4 ♭6). 7th mode of melodic minor.',hung:'Harmonic minor with ♯4.',
+  whole:'Six notes a whole step apart.',dimwh:'Whole step, half step, eight notes: over diminished 7th chords.',dimhw:'Half step, whole step: over dominant 7♭9 chords.'};
+// the modes of major from bright to dark: each one alteration darker than the one before
+const FORM_BRIGHT=['lyd','maj','mix','dor','min','phr','loc'];
+const formScale=id=>id==='min'?Object.assign({},SCALES.find(x=>x.id==='min'),{name:'natural minor (Aeolian)'}):SCALES.find(x=>x.id===id);
+function renderFormulas(){
+  const el=$('answer'), rp=S.formRoot||0;
+  $('eyebrow').textContent='Theory · scale formulas'; $('prompt').textContent='What each scale changes';
+  $('dots').innerHTML=''; const sc=$('score'); sc.textContent=''; sc.classList.remove('timer'); sc.closest('.prompt-row').classList.remove('timed');
+  const deg=d=>`<span class="fdeg${/[♭♯]/.test(d)?' alt':''}">${d}</span>`;
+  const row=id=>{ const x=formScale(id), r=scaleRootName(rp,x), notes=x.steps.map((_,i)=>scaleNote(r,rp,x,i));
+    return `<div class="frow"><div class="fhead"><b>${esc(r)} ${esc(x.name)}</b><span class="fbtns"><button type="button" class="btn sm" data-form="play" data-v="${id}" aria-label="Play ${esc(r)} ${esc(x.name)}">▶</button><button type="button" class="btn sm" data-form="neck" data-v="${id}">On the neck</button></span></div>`
+      +`<div class="fdegs">${x.deg.map(deg).join('')}</div><div class="fnotes">${notes.map(n=>`<span>${esc(n)}</span>`).join('')}</div><div class="hint">${esc(FORM_NOTE[id]||'')}</div></div>`; };
+  let h=`<div class="formwrap"><div class="field"><span class="fl">Root</span><div class="chips">${ALL12.map(p=>`<button type="button" class="chip" data-form="root" data-v="${p}" aria-pressed="${p===rp}">${note(p)}</button>`).join('')}</div></div>`;
+  h+=`<p class="hint">Every formula is read against the major scale: a <span class="fdeg alt">♭</span> or <span class="fdeg alt">♯</span> degree is one the major scale doesn’t have. The notes below are spelled for the root chosen, one letter per degree.</p>`;
+  h+=`<div class="actions"><button type="button" class="btn primary" data-form="train">Practise them with reviews</button><span class="hint">In Read music: the formulas, the degrees and the spellings of these scales, as cards that come back after 1, 3, 7, 30 and 90 days.</span></div>`;
+  h+=`<h3 class="fgroup">The modes of major, bright to dark</h3><p class="hint">Each mode is one alteration darker than the one before: Lydian ♯4 · Ionian (major) · Mixolydian ♭7 · Dorian ♭3 ♭7 · Aeolian ♭3 ♭6 ♭7 · Phrygian ♭2 ♭3 ♭6 ♭7 · Locrian ♭2 ♭3 ♭5 ♭6 ♭7.</p>${FORM_BRIGHT.map(row).join('')}`;
+  h+=`<h3 class="fgroup">The other minors</h3>${['hmin','mmin'].map(row).join('')}`;
+  h+=`<h3 class="fgroup">Pentatonic and blues</h3>${['majp','minp','blues'].map(row).join('')}`;
+  h+=`<h3 class="fgroup">Jazz and other colours</h3>${['phrd','lydd','alt','hung','whole','dimwh','dimhw'].map(row).join('')}`;
+  el.innerHTML=h+'</div>';
+}
+function formulaClick(b){
+  const a=b.dataset.form, v=b.dataset.v;
+  if(a==='root'){ S.formRoot=+v; save(); renderFormulas(); return; }
+  if(a==='play'){ ensureAudio(); const x=formScale(v), base=48+((S.formRoot||0)+12-0)%12; playSeq(x.steps.concat([12]).map(st=>base+st),0.26); return; }
+  if(a==='neck'){ S.scales=[v]; S.scaleRootPcs=[S.formRoot||0]; storeRound(); S.mode='scale'; save(); renderSettings(); newRound(true); scrollTo(0,0); return; }
+  if(a==='train'){ openApp('read'); rmFocusOn(['sf1','sf2','sf3','sf4'],'scale formulas'); }
 }
 
 /* ---------- rendering ---------- */
@@ -2382,6 +2655,26 @@ function markers(){
       if(Q.tap){ const ok=pcOf(Q.tap.s,Q.tap.f)===Q.targetPc; M.push({s:Q.tap.s,f:Q.tap.f,kind:ok?'good':'bad',label:ok?sym:note(pcOf(Q.tap.s,Q.tap.f))}); }
     }
     M.push({s:Q.root.s,f:Q.root.f,kind:'root',label:rootNm(Q)});
+  }else if(t==='ivN'){
+    M.push({s:Q.root.s,f:Q.root.f,kind:'root',label:rootNm(Q)});
+    if(!done) M.push({s:Q.tgt.s,f:Q.tgt.f,kind:'target'});
+    else M.push({s:Q.tgt.s,f:Q.tgt.f,kind:Q.pick===Q.iv.id?'good':'bad',label:Q.iv.id==='P8'?'8':Q.iv.id});
+  }else if(t==='triN'){
+    const q=TRI_BY[Q.q];
+    Q.set.forEach((s,i)=>M.push(done?{s,f:Q.fr[i],kind:Q.ts[i]===0?'root':'reveal',label:Q.ts[i]===0?Q.rootName:q.deg[Q.ts[i]]}:{s,f:Q.fr[i],kind:'target'}));
+  }else if(t==='voN'){
+    const v=V_BY[Q.vk]; v.notes.forEach(n=>{ const f=Q.fr[n.s]; M.push(done?{s:n.s,f,kind:n.deg==='R'?'root':'reveal',label:n.deg==='R'?Q.rootName:n.deg}:{s:n.s,f,kind:'target'}); });
+  }else if(t==='triB'||t==='voB'){
+    if(!done) Q.sel.forEach((f,s)=>M.push({s,f,kind:'sel'}));
+    else{
+      const ok=Q.checked&&Q.checked.ok, degOfPc=pc=>{ if(t==='triB'){ const q=TRI_BY[Q.q], i=q.semi.findIndex(x=>(Q.rootPc+x)%12===pc); return i<0?null:q.deg[i]; } const n=V_BY[Q.vk].notes.find(n=>(Q.rootPc+n.off-vRootOff(V_BY[Q.vk])+120)%12===pc); return n?n.deg:null; };
+      if(ok) Q.sel.forEach((f,s)=>M.push({s,f,kind:'good',label:degOfPc(pcOf(s,f))}));
+      else{
+        const want=t==='triB'?triFrets(Q.set,(Q.checked&&Q.checked.fr?triNearest(Q,Q.checked.fr):Q.shapes[0]).fr):(Q.checked&&Q.checked.best||Q.places[0]);
+        want.forEach((f,s)=>{ if(f<0) return; const mine=Q.sel.get(s)===f; M.push({s,f,kind:mine?'good':'ghost',label:degOfPc(pcOf(s,f))}); });
+        Q.sel.forEach((f,s)=>{ if(want[s]!==f) M.push({s,f,kind:'bad',label:degOfPc(pcOf(s,f))||note(pcOf(s,f))}); });
+      }
+    }
   }else if(t==='scale'){
     const rk=key(Q.root.s,Q.root.f);
     if(!done){
@@ -2401,6 +2694,8 @@ function renderBoard(){
   const maxLen=Math.max(360,Math.min(660,window.innerHeight*0.58));
   let muted=null;
   if(Q&&Q.type==='chord'&&phase!=='summary'){ const fr=shownFrets()||selToFrets(Q.sel); muted=fr.map(f=>f<0); }
+  if(Q&&Q.type==='voN'&&phase!=='summary') muted=Q.fr.map(f=>f<0);
+  if(Q&&Q.type==='triN'&&phase!=='summary') muted=STRINGS.map((_,s)=>Q.set.indexOf(s)<0);
   drawBoard($('board'),{width:W,vertical,start:questionRange().fretStart,end:questionRange().fretEnd,markers:markers(),
     hl:Q&&phase==='ask'&&Q.type==='findS'?Q.s:null, win:Q&&Q.type==='scale'&&phase!=='summary'?Q.win:null,
     links:Q&&(Q.type==='findA'||Q.type==='ivA')&&phase==='answered'?octaveLinks(Q.targets):null, muted,
@@ -2424,6 +2719,11 @@ function renderPrompt(){
   else if(Q.type==='chord'){ eb=`Chords · ${Q.ch.name} · shape ${Math.min(Q.found.length+1,questionShapes())} of ${questionShapes()}`; pr=`Build ${chordName(Q)}`; }
   else if(Q.type==='ivA'){ eb=`Intervals · every position · ${Q.found.size} of ${Q.targets.length} found`; pr=`Find every ${Q.iv.name} of ${rootNm(Q)}`; }
   else if(Q.type==='iv'){ eb='Intervals · root '+where(Q.root.s,Q.root.f); pr=`Find the ${Q.iv.name} of ${rootNm(Q)}`; }
+  else if(Q.type==='ivN'){ eb='Intervals · name it · root '+where(Q.root.s,Q.root.f); pr=`${rootNm(Q)} up to the other dot: which interval?`; }
+  else if(Q.type==='triN'){ eb=`Triads · strings ${setName(Q.set)}`; pr='Which triad is this?'; }
+  else if(Q.type==='triB'){ eb=`Triads · strings ${setName(Q.set)}`; pr=`Build ${triChord(TRI_BY[Q.q],Q.rootPc)} · ${TRI_INV[Q.inv]}`; }
+  else if(Q.type==='voN'){ const v=V_BY[Q.vk]; eb=`Voicings · ${V_FAMS.find(f=>f[0]===v.fam)[1]}`; pr='Which chord is this grip?'; }
+  else if(Q.type==='voB'){ const v=V_BY[Q.vk]; eb=`Voicings · ${v.grp}`; pr=`Build ${vName(v,Q.rootPc)} · ${v.name}`; }
   else if(Q.type==='scale'){ eb=Q.neck?`Scales · whole neck, frets ${Q.win[0]}–${Q.win[1]}`:Q.pattern?`Scales · 3 notes per string from the ${ord(Q.pos)} note, frets ${Q.win[0]}–${Q.win[1]}`:Q.pos?`Scales · position ${Q.pos}, frets ${Q.win[0]}–${Q.win[1]}`:`Scales · random position, frets ${Q.win[0]}–${Q.win[1]}, root on the ${strName(Q.root.s)}`; pr=`Mark every note of ${rootNm(Q)} ${Q.scale.name}`; }
   $('eyebrow').textContent=eb; $('prompt').textContent=pr;
   const sc=$('score'), row=sc.closest('.prompt-row');
@@ -2500,6 +2800,25 @@ function renderAnswer(){
     el.innerHTML=h; return;
   }
   const done=phase==='answered';
+  if(Q.type==='ivN'){
+    const ivs=INTERVALS.filter(i=>S.intervals.indexOf(i.id)>=0);
+    h+=`<div class="ivpad">${ivs.map(i=>`<button class="key${done&&i.id===Q.iv.id?' good':done&&i.id===Q.pick?' bad':''}" data-ivn="${i.id}" ${done?'disabled':''}><b>${i.id==='P8'?'8':i.id}</b><small>${i.name}</small></button>`).join('')}</div>`;
+  }
+  if(Q.type==='triN'||Q.type==='voN'){
+    const qs=Q.type==='triN'?triQuals():voQuals(), qid=Q.type==='triN'?Q.q:V_BY[Q.vk].ch, roots=qid==='aug'?[0,4,8].map(x=>(Q.rootPc+x)%12):[Q.rootPc];
+    const accCol={1:2,3:4,6:8,8:10,10:12};
+    h+=`<div class="eyebrow">Root</div><div class="pad">${ALL12.map(p=>{ const nat=NATURAL.indexOf(p)>=0; let cls='key '+(nat?'nat':'acc'); if(done&&roots.indexOf(p)>=0) cls+=' good'; else if(done&&p===Q.pr) cls+=' bad'; else if(!done&&p===Q.pr) cls+=' on';
+      return `<button class="${cls}" data-cr="${p}"${nat?'':` style="grid-column:${accCol[p]} / span 2"`} ${done?'disabled':''} aria-pressed="${p===Q.pr}">${note(p)}</button>`; }).join('')}</div>`;
+    h+=`<div class="eyebrow">Chord</div><div class="qpad">${qs.map(id=>`<button class="key${done&&id===qid?' good':done&&id===Q.pq?' bad':!done&&id===Q.pq?' on':''}" data-cq="${id}" ${done?'disabled':''} aria-pressed="${id===Q.pq}">${qualLabel(id)}</button>`).join('')}</div>`;
+    if(!done) h+='<div class="hint">Pick the root and the kind of chord, in either order; half the credit for each.</div>';
+  }
+  if(Q.type==='triB'||Q.type==='voB'){
+    if(!done) h+=`<div class="actions"><span class="counter">${Q.sel.size} ${Q.sel.size===1?'string':'strings'} placed</span><span class="spacer"></span><button class="btn quiet" data-act="giveup">Show answer</button><button class="btn quiet" data-act="clear">Clear</button><button class="btn primary" data-act="check">Check</button></div>`
+      +`<div class="hint">${Q.type==='triB'?`One note on each of ${setName(Q.set)}, all three within an octave; the lowest note gives the inversion.`:`One note per string, the strings of the grip only (${V_BY[Q.vk].notes.length} strings). Tap a note again to remove it.`}</div>`;
+    else h+=`<div class="actions"><button class="btn" data-act="replay">Strum it</button><span class="spacer"></span><button class="btn primary" data-act="next">Next</button></div>`;
+    if(done&&Q.type==='voB') h+=`<div class="hint">Outlined: the grip, with each note’s chord tone. Green: your notes that were right.</div>`;
+    el.innerHTML=h; return;
+  }
   if(Q.type==='name'){
     const pcs=S.naturalsOnly?NATURAL:ALL12;
     const accCol={1:2,3:4,6:8,8:10,10:12};
@@ -2516,6 +2835,7 @@ function renderAnswer(){
   h+='<div class="actions">';
   if(!done){
     if(Q.type==='findS'||Q.type==='iv') h+=`<button class="btn quiet" data-act="giveup">Show answer</button>`;
+    if(Q.type==='ivN') h+=`<button class="btn quiet" data-act="replay">Play it</button>`;
     if(Q.type==='ivA') h+=`<span class="counter">${Q.found.size} / ${Q.targets.length} found</span><span class="spacer"></span><button class="btn quiet" data-act="giveup">Show the rest</button>`;
     if(Q.type==='scale') h+=`<span class="counter">${Q.selected.size} marked</span><span class="spacer"></span>${Q.neck?'':'<button class="btn quiet" data-act="toneck">Whole neck</button>'}<button class="btn quiet" data-act="clear">Clear</button><button class="btn primary" data-act="check">Check</button>`;
     if(Q.type==='name') h+=`<span class="hint">Keys: <kbd>A</kbd>–<kbd>G</kbd> for naturals${S.naturalsOnly?'':`, <kbd>Shift</kbd> for ${S.acc==='flat'?'flat':'sharp'}`}</span>`;
@@ -2526,7 +2846,7 @@ function renderAnswer(){
   if(done&&Q.type==='ivA'&&octaveLinks(Q.targets).length) h+=`<div class="hint">${INST.octaveHint}</div>`;
   el.innerHTML=h;
 }
-function render(){ if(view!=='app') return; updateReviewButtons(); $('boardWrap').hidden=S.mode==='circle'||S.mode==='library'||S.mode==='tuner'||S.mode==='fit'; if(S.mode!=='tuner') tunerStop(); if(S.mode==='tuner'){ renderTuner(); renderHeat(); syncTabs(); return; } if(S.mode==='fit'){ renderFit(); renderHeat(); syncTabs(); return; } if(S.mode==='library'){ renderLibrary(); renderHeat(); syncTabs(); return; } if(S.mode==='circle'){ renderCircle(); renderHeat(); syncTabs(); return; } renderPrompt(); renderBoard(); renderAnswer(); renderHeat(); syncTabs(); }
+function render(){ if(view!=='app') return; updateReviewButtons(); $('boardWrap').hidden=S.mode==='circle'||S.mode==='library'||S.mode==='tuner'||S.mode==='fit'||S.mode==='formula'; if(S.mode==='formula'){ renderFormulas(); renderHeat(); syncTabs(); return; } if(S.mode!=='tuner') tunerStop(); if(S.mode==='tuner'){ renderTuner(); renderHeat(); syncTabs(); return; } if(S.mode==='fit'){ renderFit(); renderHeat(); syncTabs(); return; } if(S.mode==='library'){ renderLibrary(); renderHeat(); syncTabs(); return; } if(S.mode==='circle'){ renderCircle(); renderHeat(); syncTabs(); return; } renderPrompt(); renderBoard(); renderAnswer(); renderHeat(); syncTabs(); }
 function syncTabs(){ document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.mode===S.mode))); }
 
 /* ---------- start screen ---------- */
@@ -2606,6 +2926,8 @@ function openApp(id){
   setInst(id); save();
   view='app'; $('home').hidden=true; $('main').hidden=false; $('modes').hidden=false; $('instBtn').hidden=false; $('chessMain').hidden=true; $('chessModes').hidden=true; $('wordsMain').hidden=true; $('paintMain').hidden=true; $('readMain').hidden=true; $('conjMain').hidden=true;
   $('instName').textContent=INST.name;
+  const vt=document.querySelector('#modes [data-mode="voicing"]'); if(vt) vt.hidden=INST.id!=='guitar';
+  if(S.mode==='voicing'&&INST.id!=='guitar') S.mode='triad';
   renderSettings(); newRound();
 }
 document.querySelectorAll('button.pick[data-inst]').forEach(b=>b.addEventListener('click',()=>openApp(b.dataset.inst)));
@@ -2615,13 +2937,15 @@ $('instBtn').addEventListener('click',goHome);
 function chip(act,val,on,label,mono){ return `<button type="button" class="chip${mono?' mono':''}" data-act="${act}" data-v="${val}" aria-pressed="${on}">${label}</button>`; }
 function renderSettings(){
   let h=''; const c=C();
+  if(S.mode==='formula'){ $('settings').innerHTML=`<p class="hint">Choose the root above the formulas; every scale is spelled from it.</p><div class="field"><span class="fl">Accidentals</span><div class="chips">${chip('acc','sharp',S.acc==='sharp','Sharps (F♯)')}${chip('acc','flat',S.acc==='flat','Flats (G♭)')}</div><div class="hint">How the roots are named; each scale then picks the spelling that needs fewest accidentals.</div></div>`; return; }
   if(S.mode==='fit'){ $('settings').innerHTML='<p class="hint">Scales are ranked by how well they fit: every chord note inside, as few other notes as possible, on one of the chords’ roots, common scales first. Scales with the same notes (C major, A minor, D Dorian…) are named together.</p>'; return; }
   if(S.mode==='tuner'){ $('settings').innerHTML='<p class="hint">Tunings for this instrument and the reference pitch are in the Tuner itself. The reference A is the A above middle C (440 Hz); every string is worked out from it.</p>'+`<div class="field"><span class="fl">Note names</span><div class="chips">${chip('acc','sharp',S.acc==='sharp','Sharps (C♯)')}${chip('acc','flat',S.acc==='flat','Flats (D♭)')}</div></div><div class="field"><span class="fl">Reference sound</span><div class="chips">${chip('sound','1',S.sound,'Plucked string')}${chip('sound','0',!S.sound,'Off')}</div></div>`; return; }
   if(!['circle','library'].includes(S.mode)) h+='<p class="hint">Settings apply to your next question. Completed answers and this question’s draft are kept. Round length updates this round without removing answers.</p>';
   if(S.mode==='library'){ $('settings').innerHTML='<p class="hint">Choose a root and chord in All Chords. Its fret range and bass setting are independent of your exercises.</p>'+`<div class="field"><span class="fl">Sound</span><div class="chips">${chip('sound','1',S.sound,'Plucked string')}${chip('sound','0',!S.sound,'Off')}</div></div>`; return; }
   if(S.mode==='iv'){
+    h+=`<div class="field"><span class="fl">Ask</span><div class="chips">${chip('ivask','find',S.ivAsk!=='name','Find it')}${chip('ivask','name',S.ivAsk==='name','Name it')}</div><div class="hint">${S.ivAsk==='name'?'A root and a second dot within reach, always the higher note: say the interval.':'Tap the interval above the root.'}</div></div>`;
     h+=`<div class="field"><span class="fl">Intervals to practise</span><div class="chips">${INTERVALS.map(i=>chip('iv',i.id,S.intervals.indexOf(i.id)>=0,i.id==='P8'?'Octave':i.id,true)).join('')}</div><div class="hint">m = minor, M = major, P = perfect, TT = tritone.</div></div>`+
-      `<div class="field"><span class="fl">Answer</span><div class="chips">${chip('ivall','0',!S.ivAll,'One position')}${chip('ivall','1',S.ivAll,'Every position (hard)')}</div><div class="hint">${S.ivAll?'Tap every position of the interval note in the fret range, on all strings.':'Any position of the right note counts.'}</div></div>`;
+      (S.ivAsk==='name'?'':`<div class="field"><span class="fl">Answer</span><div class="chips">${chip('ivall','0',!S.ivAll,'One position')}${chip('ivall','1',S.ivAll,'Every position (hard)')}</div><div class="hint">${S.ivAll?'Tap every position of the interval note in the fret range, on all strings.':'Any position of the right note counts.'}</div></div>`);
   }
   if(S.mode==='scale'){
     SCALE_GROUPS.forEach(g=>{ h+=`<div class="field"><span class="fl">${g[1]}</span><div class="chips">${SCALES.filter(x=>x.grp===g[0]).map(x=>chip('scale',x.id,S.scales.indexOf(x.id)>=0,x.name[0].toUpperCase()+x.name.slice(1))).join('')}</div>${g[0]==='mode'?'<div class="hint">Ionian is the major scale and Aeolian the natural minor.</div>':g[0]==='more'?'<div class="hint">Phrygian dominant is the 5th mode of harmonic minor; Lydian dominant and altered come from melodic minor, the sounds of jazz over dominant chords.</div>':''}</div>`; });
@@ -2635,6 +2959,16 @@ function renderSettings(){
       :'Mark every note of the scale on every string, across all the frets shown, then press Check.'}</div>`+
       (area==='pos'||area==='3nps'?`<div class="chips" style="margin-top:6px">${[1,2,3,4,5,6,7].map(n=>chip('spos',n,S.scalePos.indexOf(n)>=0,String(n),true)).join('')}${chip('sposall','1',S.scalePos.length===7,'All')}</div><div class="hint">${area==='3nps'?'The note of the scale each pattern starts from.':'Pentatonics have five positions: 6 and 7 go round again to 1 and 2.'}</div>`:'')+
       (S.scaleArea==='neck'?`<div class="chips" style="margin-top:6px">${[5,7,12,15].map(n=>chip('sfrets',n,c.fretStart===0&&c.fretEnd===n,'Open–'+n,true)).join('')}</div><div class="hint">How many frets to show. Any other range: Frets, below.</div>`:'')+`</div>`;
+  }
+  if(S.mode==='triad'){
+    h+=`<div class="field"><span class="fl">Ask</span><div class="chips">${chip('trask','name',S.triad.ask==='name','Name it')}${chip('trask','build',S.triad.ask==='build','Build it')}</div><div class="hint">${S.triad.ask==='name'?'Three dots on three neighbouring strings: say the root and the kind of triad.':'Place a given triad and inversion on a set of three strings, one note per string.'}</div></div>`;
+    h+=`<div class="field"><span class="fl">Triads</span><div class="chips">${TRI_Q.map(q=>chip('trq',q.id,S.triad.quals.indexOf(q.id)>=0,q.name[0].toUpperCase()+q.name.slice(1))).join('')}</div></div>`;
+    h+=`<div class="field"><span class="fl">Inversions</span><div class="chips">${TRI_INV.map((n,i)=>chip('tri',i,S.triad.invs.indexOf(i)>=0,n[0].toUpperCase()+n.slice(1))).join('')}</div><div class="hint">Root position: R 3 5 from the lowest note; 1st inversion: 3 5 R; 2nd: 5 R 3. The same chord has a different shape on every string set${INST.id==='guitar'?', because G and B are a major 3rd apart instead of a 4th':', and on a re-entrant ukulele the high G string can carry the top or the middle note'}.</div></div>`;
+    h+=`<div class="field"><span class="fl">String sets</span><div class="hint">${triSets().map(setName).join(' · ')}: the sets whose strings are all turned on under Strings are used.</div></div>`;
+  }
+  if(S.mode==='voicing'){
+    h+=`<div class="field"><span class="fl">Ask</span><div class="chips">${chip('voask','name',S.voic.ask==='name','Name it')}${chip('voask','build',S.voic.ask==='build','Build it')}</div><div class="hint">${S.voic.ask==='name'?'A grip on the neck: say its root and the kind of chord.':'Place every note of a named grip, one per string.'}</div></div>`;
+    h+=`<div class="field"><span class="fl">Families</span><div class="chips">${V_FAMS.map(f=>chip('vofam',f[0],S.voic.fams.indexOf(f[0])>=0,f[1])).join('')}</div><div class="hint">CAGED: the open C, A, G, E and D chords made movable. Shells: root, 3rd and 7th only. Drop-2 and drop-3: a close four-note chord with its 2nd or 3rd voice from the top dropped an octave, spread over four strings. Grips from Tonic.</div></div>`;
   }
   if(S.mode==='chord'){
     h+=`<div class="field"><span class="fl">Chord types</span><div class="chips">${CHORD_GROUPS.filter(g=>INST.chordGroups.indexOf(g[0])>=0).map(g=>chip('cgrp',g[0],S.chordGroupsBy[S.inst].indexOf(g[0])>=0,g[1])).join('')}</div>${INST.id==='ukulele'?'<div class="hint">With four strings, use compact voicings: triads, 6ths, 7ths and, optionally, altered dominants. C6 is simply all four strings open.</div>':''}</div>`;
@@ -2651,12 +2985,12 @@ function renderSettings(){
   for(let f=c.fretStart+3;f<=15;f++) toOpts+=`<option value="${f}"${f===c.fretEnd?' selected':''}>${f}</option>`;
   h+=`<div class="field"><span class="fl">Frets</span><div class="chips">${INST.presets.map(p=>chip('preset',p[0]+'-'+p[1],c.fretStart===p[0]&&c.fretEnd===p[1],p[2])).join('')}</div>
       <div class="row"><label for="fromFret" class="hint">From</label><select id="fromFret">${fromOpts}</select><label for="toFret" class="hint">to</label><select id="toFret">${toOpts}</select></div></div>`;
-  if(S.mode==='name'||S.mode==='find'||S.mode==='all'){
+  if(S.mode==='name'||S.mode==='find'||S.mode==='all'||S.mode==='triad'){
     const order=[]; for(let s=NS-1;s>=0;s--) order.push(s);
     const lab=s=>INST.id==='guitar'?(s===NS-1?'high e':s===0?'low E':STRINGS[s].short):STRINGS[s].short;
     h+=`<div class="field"><span class="fl">Strings</span><div class="chips">${order.map(s=>chip('string',s,c.strings[s],lab(s),true)).join('')}</div><div class="hint">${INST.stringHint}</div></div>`;
   }
-  if(S.mode==='name'||S.mode==='find'||S.mode==='chord') h+=`<div class="field"><span class="fl">${S.mode==='chord'?'Roots':'Notes'}</span><div class="chips">${chip('nat','0',!S.naturalsOnly,'All 12')}${chip('nat','1',S.naturalsOnly,'Naturals only')}</div></div>`;
+  if(S.mode==='name'||S.mode==='find'||S.mode==='chord'||S.mode==='triad'||S.mode==='voicing') h+=`<div class="field"><span class="fl">${S.mode==='name'||S.mode==='find'?'Notes':'Roots'}</span><div class="chips">${chip('nat','0',!S.naturalsOnly,'All 12')}${chip('nat','1',S.naturalsOnly,'Naturals only')}</div></div>`;
   if(S.mode==='chord') h+='<div class="hint">Note names follow the chord’s spelling automatically: an E♭ chord uses E♭, not D♯. Degrees such as ♭7 describe intervals from the root.</div>';
   else h+=`<div class="field"><span class="fl">Accidentals</span><div class="chips">${chip('acc','sharp',S.acc==='sharp','Sharps (C♯)')}${chip('acc','flat',S.acc==='flat','Flats (D♭)')}</div></div>`;
   if(S.mode!=='all') h+=`<div class="field"><span class="fl">Questions per round</span><div class="chips">${[1,5,10,20].map(n=>chip('round',n,S.roundLen===n,String(n),true)).join('')}<label class="goalin" for="roundLength">or<input id="roundLength" type="number" min="1" max="100" step="1" inputmode="numeric" value="${S.roundLen}" aria-label="Questions per round"></label><button type="button" class="btn quiet sm" data-act="roundcustom">Set</button></div><div class="hint">Choose any whole number from 1 to 100. Press Set or Enter to apply.</div></div>`;
@@ -2687,6 +3021,14 @@ $('settings').addEventListener('click',e=>{
   else if(a==='cgrp'){ toggleIn(S.chordGroupsBy[S.inst],v); }
   else if(a==='cshapes'){ S.chordShapes=+v; }
   else if(a==='cbass'){ S.rootBass[S.inst]=v==='1'; }
+  else if(a==='ivask'){ S.ivAsk=v; if(v==='name') S.ivAll=false; }
+  else if(a==='trask'){ S.triad.ask=v; }
+  else if(a==='trq'){ toggleIn(S.triad.quals,v); }
+  else if(a==='tri'){ toggleIn(S.triad.invs,+v); }
+  else if(a==='voask'){ S.voic.ask=v; }
+  else if(a==='vofam'){ toggleIn(S.voic.fams,v); }
+  // a new kind of question at once, rather than after this one
+  if(['ivask','trask','trq','tri','voask','vofam'].includes(a)&&phase==='ask'&&Q&&!(Q.type==='iv'&&a!=='ivask')){ const q=makeQuestion(); if(q){ Q=capturePractice(q); qStart=performance.now(); setFeedback('',''); } }
   else if(a==='preset'){ const p=v.split('-').map(Number); c.fretStart=p[0]; c.fretEnd=p[1]; }
   practiceSettingsChanged();
 });
@@ -2704,6 +3046,7 @@ $('settings').addEventListener('keydown',e=>{ if(e.target.id==='roundLength'&&e.
 /* ---------- wiring ---------- */
 // circle of fifths: tap a key, a chord, or the controls under the circle
 $('answer').addEventListener('click',e=>{
+  if(S.mode==='formula'){ const b=e.target.closest('[data-form]'); if(b) formulaClick(b); return; }
   if(S.mode!=='circle') return;
   const c=S.circle, st=cofState();
   const sg=e.target.closest('[data-seg]');
@@ -2748,6 +3091,9 @@ $('answer').addEventListener('click',e=>{
     Q.show={src,i}; Q.checked=null; strum(shownFrets()); render(); return;
   }
   const k=e.target.closest('[data-pc]'); if(k){ answerName(+k.dataset.pc); return; }
+  const ivb=e.target.closest('[data-ivn]'); if(ivb){ answerIvName(ivb.dataset.ivn); return; }
+  const cr=e.target.closest('[data-cr]'); if(cr){ answerChordName('r',cr.dataset.cr); return; }
+  const cq=e.target.closest('[data-cq]'); if(cq){ answerChordName('q',cq.dataset.cq); return; }
   const b=e.target.closest('[data-act]'); if(!b) return;
   const a=b.dataset.act;
   if(a==='next'){ if(phase==='summary') newRound(true); else nextQuestion(); }
@@ -2756,9 +3102,10 @@ $('answer').addEventListener('click',e=>{
   else if(a==='nextnote'){ S.allPc=+b.dataset.v; save(); readyRun(); }
   else if(a==='giveup') giveUp();
   else if(a==='toneck'){ S.scaleArea='neck'; practiceSettingsChanged(); }
-  else if(a==='check'){ if(Q.type==='chord') checkChord(); else checkScale(); }
+  else if(a==='check'){ if(Q.type==='chord') checkChord(); else if(Q.type==='triB') checkTriad(); else if(Q.type==='voB') checkVoicing(); else checkScale(); }
   else if(a==='clear'){
-    if(Q.type==='chord'){ Q.sel=new Map(); Q.checked=null; Q.show=null; setFeedback('',''); }
+    if(Q.type==='triB'||Q.type==='voB'){ Q.sel=new Map(); setFeedback('',''); }
+    else if(Q.type==='chord'){ Q.sel=new Map(); Q.checked=null; Q.show=null; setFeedback('',''); }
     else Q.selected=new Set([key(Q.root.s,Q.root.f)]);
     render();
   }
@@ -2767,7 +3114,7 @@ $('answer').addEventListener('click',e=>{
   else if(a==='replay') replay();
 });
 document.addEventListener('keydown',e=>{
-  if(view!=='app'||S.mode==='library'||S.mode==='circle'||S.mode==='tuner'||S.mode==='fit') return;
+  if(view!=='app'||S.mode==='library'||S.mode==='circle'||S.mode==='tuner'||S.mode==='fit'||S.mode==='formula') return;
   const tg=e.target&&e.target.tagName; if(tg==='SELECT'||tg==='INPUT'||tg==='TEXTAREA') return;
   if(tg==='TR'&&(e.key==='Enter'||e.key===' ')&&e.target.dataset.note!=null){ e.preventDefault(); pickNote(+e.target.dataset.note); return; }
   if(S.mode==='all'&&e.key==='Enter'&&tg!=='BUTTON'){
@@ -2775,6 +3122,7 @@ document.addEventListener('keydown',e=>{
     if(phase==='answered'){ e.preventDefault(); readyRun(); return; }
   }
   if(S.mode==='chord'&&e.key==='Enter'&&tg!=='BUTTON'&&phase==='ask'){ e.preventDefault(); checkChord(); return; }
+  if(Q&&(Q.type==='triB'||Q.type==='voB')&&e.key==='Enter'&&tg!=='BUTTON'&&phase==='ask'){ e.preventDefault(); Q.type==='triB'?checkTriad():checkVoicing(); return; }
   if(S.mode!=='all'&&(e.key==='Enter'||e.key===' ')&&(phase==='answered'||phase==='summary')){
     if(tg==='BUTTON'&&e.key===' ') return;
     e.preventDefault(); if(phase==='summary') newRound(true); else nextQuestion(); return;
@@ -7873,6 +8221,49 @@ const RM_GLYPH={
   dot:'M100 0c0 -28 -22 -50 -50 -50s-50 22 -50 50s22 50 50 50s50 -22 50 -50z'
 
 };
+/* ---------- scale formulas, degrees and spellings (after Tonic's scale formula and scale degree drills) ---------- */
+// the same scales as the guitar's Scales and Scale formulas: half steps above the root, and the degrees
+const RM_FORMS=[['maj','major',[0,2,4,5,7,9,11],'1 2 3 4 5 6 7'],['min','natural minor',[0,2,3,5,7,8,10],'1 2 ♭3 4 5 ♭6 ♭7'],
+  ['hmin','harmonic minor',[0,2,3,5,7,8,11],'1 2 ♭3 4 5 ♭6 7'],['mmin','melodic minor',[0,2,3,5,7,9,11],'1 2 ♭3 4 5 6 7'],
+  ['dor','Dorian',[0,2,3,5,7,9,10],'1 2 ♭3 4 5 6 ♭7'],['phr','Phrygian',[0,1,3,5,7,8,10],'1 ♭2 ♭3 4 5 ♭6 ♭7'],['lyd','Lydian',[0,2,4,6,7,9,11],'1 2 3 ♯4 5 6 7'],
+  ['mix','Mixolydian',[0,2,4,5,7,9,10],'1 2 3 4 5 6 ♭7'],['loc','Locrian',[0,1,3,5,6,8,10],'1 ♭2 ♭3 4 ♭5 ♭6 ♭7'],
+  ['majp','major pentatonic',[0,2,4,7,9],'1 2 3 5 6'],['minp','minor pentatonic',[0,3,5,7,10],'1 ♭3 4 5 ♭7'],['blues','blues',[0,3,5,6,7,10],'1 ♭3 4 ♭5 5 ♭7'],
+  ['phrd','Phrygian dominant',[0,1,4,5,7,8,10],'1 ♭2 3 4 5 ♭6 ♭7'],['lydd','Lydian dominant',[0,2,4,6,7,9,10],'1 2 3 ♯4 5 6 ♭7'],
+  ['alt','altered',[0,1,3,4,6,8,10],'1 ♭2 ♯2 3 ♯4 ♭6 ♭7'],['hung','Hungarian minor',[0,2,3,6,7,8,11],'1 2 ♭3 ♯4 5 ♭6 7'],
+  ['whole','whole-tone',[0,2,4,6,8,10],'1 2 3 ♯4 ♯5 ♭7'],['dimwh','diminished (whole-half)',[0,2,3,5,6,8,9,11],'1 2 ♭3 4 ♭5 ♭6 6 7'],
+  ['dimhw','diminished (half-whole)',[0,1,3,4,6,7,9,10],'1 ♭2 ♯2 3 ♯4 5 6 ♭7']].map(([id,name,st,deg])=>({id,name,st,deg:deg.split(' ')}));
+const RM_FORM=Object.fromEntries(RM_FORMS.map(x=>[x.id,x]));
+const RM_FORM_SETS={sf1:['maj','min','hmin','mmin'],sf2:['dor','phr','lyd','mix','loc'],sf3:['majp','minp','blues'],sf4:['phrd','lydd','alt','hung','whole','dimwh','dimhw']};
+// a scale can be spelled and its degrees asked when its notes have one letter each: seven notes, no two on a letter
+const rsLetters=x=>x.deg.map(d=>+d.replace(/[^0-9]/g,''));
+const rsSpellable=x=>x.st.length===7&&new Set(rsLetters(x)).size===7;
+const RS_L='CDEFGAB', RS_P=[0,2,4,5,7,9,11], RS_ACC={0:'','1':'♯','2':'𝄪','-1':'♭','-2':'𝄫'};
+const rsPc=n=>(RS_P[RS_L.indexOf(n[0])]+(n.includes('♯')?1:n.includes('♭')?-1:0)+12)%12;
+// the note a degree above a root, on its own letter: the 3rd of D is some F, whatever its accidental
+function rsSpell(root,semi,num){
+  const L=(RS_L.indexOf(root[0])+num-1)%7; let d=((rsPc(root)+semi-RS_P[L])%12+12)%12; if(d>6) d-=12;
+  return RS_L[L]+(RS_ACC[d]==null?'?':RS_ACC[d]);
+}
+const RS_ROOTS=['C','G','D','A','E','B','F♯','F','B♭','E♭','A♭','D♭'];
+const rsNotes=(x,root)=>x.st.map((st,i)=>rsSpell(root,st,rsLetters(x)[i]));
+const RS_ORD=['','1st','2nd','3rd','4th','5th','6th','7th'];
+// a spelling or degree question from a root where no note needs a double sharp or flat
+function rmScaleQ(c,rnd){
+  const x=RM_FORM[c.scale], pick=a=>a[Math.floor(rnd()*a.length)], roots=RS_ROOTS.filter(r=>!rsNotes(x,r).some(n=>/[𝄪𝄫?]/.test(n))), root=pick(roots), notes=rsNotes(x,root);
+  const mix=a=>{ for(let i=a.length-1;i>0;i--){ const j=Math.floor(rnd()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+  if(c.form==='d'){
+    const i=1+Math.floor(rnd()*(notes.length-1)), right=notes[i], L=right[0], opts=mix([L+'♭',L,L+'♯']);
+    return {root,i,q:`The ${RS_ORD[rsLetters(x)[i]]} of ${root} ${x.name}?`,opts,ans:opts.indexOf(right),
+      why:`${root} ${x.name} is ${notes.join(' ')}: its ${RS_ORD[rsLetters(x)[i]]} degree is ${x.deg[i]}, so ${right}.`};
+  }
+  // spelling: the right notes, and three scales one alteration away
+  const wrong=new Set(); let guard=0;
+  while(wrong.size<3&&guard++<60){ const i=1+Math.floor(rnd()*(notes.length-1)), n=notes[i], up=rnd()<.5;
+    const acc=n.slice(1), na=up?({'♭':'','':'♯'}[acc]):({'♯':'','':'♭'}[acc]); if(na==null) continue;
+    const alt=notes.slice(); alt[i]=n[0]+na; wrong.add(alt.join(' ')); }
+  const opts=mix([notes.join(' ')].concat([...wrong]));
+  return {root,q:`Spell ${root} ${x.name}`,opts,ans:opts.indexOf(notes.join(' ')),why:`${x.name[0].toUpperCase()+x.name.slice(1)} is ${x.deg.join(' ')}: from ${root}, ${notes.join(' ')}.`};
+}
 /* ---------- rhythm: meters, cells, patterns and how taps are judged (after Tonic's theory/rhythm.py) ---------- */
 // durations in ticks, 96 to a whole note, so triplet eighths (8) and 32nds (3) stay whole numbers. A cell is a
 // short figure filling one beat group or a few: tokens are a value letter (w h q e s t), "." per dot, "r" for a
@@ -8396,6 +8787,11 @@ const RM_SETS=[
   {id:'e9',kind:'ear',how:'prog',opts:['perf','plag','dec','half'],name:'Cadences by ear',sub:'Four chords from I, in a new key each time: how does the phrase end?'},
   {id:'e10',kind:'ear',how:'prog',opts:['ii','turn','mii','pop'],name:'Progressions by ear',sub:'II–V–I, turnaround, minor II–V–I, I–V–VI–IV'},
   {id:'e11',kind:'ear',how:'scale',opts:['maj','nat','harm','mel','dor','mix','lyd','phr'],name:'Scales by ear',sub:'Major, the three minors, Dorian, Mixolydian, Lydian, Phrygian, going up'},
+  // scale formulas: which degrees a scale has, a degree of it from a root, and its spelling
+  {id:'sf1',kind:'scale',name:'Scale formulas: major and minor',sub:'Major, natural, harmonic and melodic minor'},
+  {id:'sf2',kind:'scale',name:'Scale formulas: the modes',sub:'Dorian, Phrygian, Lydian, Mixolydian, Locrian'},
+  {id:'sf3',kind:'scale',name:'Scale formulas: pentatonic and blues',sub:'Major and minor pentatonic, blues'},
+  {id:'sf4',kind:'scale',name:'Scale formulas: jazz colours',sub:'Phrygian and Lydian dominant, altered, Hungarian minor, whole-tone, diminished'},
   // rhythm reading: read a rhythm, then tap it in time; a cell (or an odd meter) is a card, asked in a new pattern each time
   {id:'r1',kind:'rhythm',mode:'s',name:'Rhythm in simple time',sub:'2/4, 3/4, 4/4: from quarters and halves to sixteenths, syncopation, ties and triplets'},
   {id:'r2',kind:'rhythm',mode:'c',name:'Rhythm in compound time',sub:'6/8, 9/8, 12/8: beats of a dotted quarter, split in three'},
@@ -8421,6 +8817,7 @@ function rmSetKeys(id){
   if(s.kind==='key'){ RM_KEYS.forEach((_,key)=>{ if(id==='k1') RM_MAJ.forEach((_,d)=>['3','7'].forEach(t=>out.push(['k',id,key,d,t].join('|')))); else ['V','VII'].forEach(v=>out.push(['k',id,key,v].join('|'))); }); return out; }
   if(s.kind==='theory'){ RM_LESSONS.forEach(l=>l.quiz.forEach((_,i)=>out.push('t|'+l.id+'|'+i))); return out; }
   if(s.kind==='ear'){ if(s.how==='inv') s.q.forEach(q=>s.opts.forEach(i=>out.push('e|'+id+'|'+q+'|'+i))); else s.opts.forEach(o=>out.push('e|'+id+'|'+o)); return out; }
+  if(s.kind==='scale') return RM_FORM_SETS[s.id].flatMap(id=>['f'].concat(rsSpellable(RM_FORM[id])?['d','s']:[]).map(f=>'x|'+f+'|'+id));
   if(s.kind==='rhythm') return s.mode==='o'?RH_METERS.o.map(m=>'r|o|'+m):(s.mode==='s'?RH_SIMPLE:RH_COMPOUND).map(c=>'r|'+s.mode+'|'+c.key);
   if(s.kind==='gnote'){ [['b','E2','D4'],['t','B3','A5']].forEach(([st,a,b])=>{ for(let x=rmStep(rmP(a));x<=rmStep(rmP(b));x++) out.push('g|n|'+st+'|'+RM_LET[x%7]+Math.floor(x/7)); }); return out; }
   if(s.kind==='gchord'){ s.q.forEach(q=>s.inv.forEach(i=>RM_ROOTS.forEach((_,r)=>out.push(['g','c',r,q,i].join('|'))))); (s.more||[]).forEach(([q,i])=>RM_ROOTS.forEach((_,r)=>out.push(['g','c',r,q,i].join('|')))); return out; }
@@ -8433,6 +8830,8 @@ function rmCard(k){
   const a=k.split('|'), set=RM_KEYSET.get(k); if(!set) return null;
   if(a[0]==='n'){ const p=rmP(a[2]), clef=a[1], st=rmStep(p)-RM_CLEF[clef].bottom, ledger=st<0?Math.floor(-st/2):st>8?Math.floor((st-8)/2):0;
     return {k,set,kind:'note',clef,ps:[p],answer:RM_LET[p.l],name:rmSci(p),ledger,where:ledger?(st<0?'below':'above'):''}; }
+  if(a[0]==='x'){ const x=RM_FORM[a[2]], nm=x.name[0].toUpperCase()+x.name.slice(1);
+    return {k,set,kind:'scale',form:a[1],scale:a[2],title:a[1]==='f'?`${nm}: the formula`:a[1]==='d'?`${nm}: its degrees`:`${nm}: spelling it`}; }
   if(a[0]==='r'){ const mode=a[1], x=a.slice(2).join('|');
     return {k,set,kind:'rhythm',mode,cell:mode==='o'?null:x,meter:mode==='o'?x:null,title:mode==='o'?rhMeter(x).label:RH_CELLS[mode==='s'?2:3][x].name}; }
   if(a[0]==='g'&&a[1]==='n'){ const p=rmP(a[3]), clef=a[2], st=rmStep(p)-RM_CLEF[clef].bottom, ledger=st<0?Math.floor(-st/2):st>8?Math.floor((st-8)/2):0;
@@ -8658,13 +9057,14 @@ const rmModeOf=s=>s.kind==='ear'?'ear':s.kind==='rhythm'?'rhythm':'read';
 function rmItems(mode){
   mode=mode||RM.set.mode; const cl=RM.set.clefs, out=[];
   RM_SETS.forEach(s=>{ if(s.retired||RM.set.sets.indexOf(s.id)<0||rmModeOf(s)!==mode) return;
+    if(RM_FOCUS&&mode==='read'&&RM_FOCUS.indexOf(s.id)<0) return;
     rmSetKeys(s.id).forEach(k=>{ if(s.kind==='theory'&&!RM.learn[k.split('|')[1]]&&!RM.p[k]) return;
       if(s.kind==='ear'&&(s.how==='up'||s.how==='down')&&!RM.p[k]&&!RM.learn['iv|'+k.split('|')[2]+'|'+s.how]) return; const c=rmClefOf(k); if(!c||cl.indexOf(c)>=0) out.push(k); }); });
   return out;
 }
 const rmDueCount=mode=>{ const now=Date.now(); return rmItems(mode).filter(k=>RM.p[k]&&RM.p[k].due<=now).length; };
 // the level a set belongs to: both note sets first, then the chord levels in order; ear sets in their order
-const rmLevel=id=>RM_SET[id].kind==='note'||RM_SET[id].kind==='theory'?0:RM_SET[id].kind==='key'?8:RM_SET[id].kind==='rhythm'?+id.slice(1):RM_SET[id].kind==='gnote'?2.5:RM_SET[id].kind==='gchord'?(id==='g2'?3.5:5.5):+id.slice(1);
+const rmLevel=id=>RM_SET[id].kind==='scale'?1+(+id.slice(2))*1.2:RM_SET[id].kind==='note'||RM_SET[id].kind==='theory'?0:RM_SET[id].kind==='key'?8:RM_SET[id].kind==='rhythm'?+id.slice(1):RM_SET[id].kind==='gnote'?2.5:RM_SET[id].kind==='gchord'?(id==='g2'?3.5:5.5):+id.slice(1);
 // new cards a day, for reading and for ear training each (0: reviews only); counted from when each card was first seen
 const RM_NEWS=[0,5,10,20,30], rmNewMax=()=>RM.set.newDay==null?10:RM.set.newDay;
 const rmNewToday=mode=>{ const t0=startOfDay(Date.now()); return rmItems(mode).filter(k=>RM.p[k]&&(RM.p[k].f||0)>=t0).length; };
@@ -8680,7 +9080,7 @@ function rhNextNew(items){
 function rmPick(){
   const items=rmItems(); if(!items.length) return null;
   const now=Date.now(), recent=RM.hist.slice(-4).map(h=>h.k), rnd=x=>x[Math.floor(Math.random()*x.length)];
-  const due=items.filter(k=>RM.p[k]&&RM.p[k].due<=now&&recent.indexOf(k)<0), fresh=rmNewLeft()>0?items.filter(k=>!RM.p[k]):[];
+  const due=items.filter(k=>RM.p[k]&&RM.p[k].due<=now&&recent.indexOf(k)<0), fresh=rmNewLeft()>0||RM_FOCUS&&RM.set.mode==='read'?items.filter(k=>!RM.p[k]):[];
   const missed=due.filter(k=>!RM.p[k].b);
   if(missed.length&&Math.random()<.5) return {k:rnd(missed)};
   if(due.length) return {k:rnd(due)};
@@ -8699,7 +9099,8 @@ function rhReach(items){
 // a new card; an ear card gets its example (a random root) and plays it as soon as it is on screen
 function rmNew(){
   clearTimeout(rmTimer); const it=rmPick(); RT=it?{k:it.k,practice:!!it.practice,phase:'ask'}:null; if(!RT) return;
-  const c=rmCard(RT.k); if(c.kind==='rhythm'){ RT.pat=rhNewPattern(c,Math.random); RT.rh={state:'ready'}; return; } if(c.kind==='ear'){ RT.ex=rmEarExample(c,Math.random); RT.fresh=true; rmWarm(RT.ex.ps); } else if(c.kind==='theory'||c.kind==='key') RT.order=c.fixed?c.opts.map((_,i)=>i):rmShuffle(c.opts.length); else rmWarm(c.ps);
+  const c=rmCard(RT.k); if(c.kind==='scale'){ if(c.form==='f') RT.fsel=new Set(); else { RT.sq=rmScaleQ(c,Math.random); RT.order=RT.sq.opts.map((_,i)=>i); } return; }
+  if(c.kind==='rhythm'){ RT.pat=rhNewPattern(c,Math.random); RT.rh={state:'ready'}; return; } if(c.kind==='ear'){ RT.ex=rmEarExample(c,Math.random); RT.fresh=true; rmWarm(RT.ex.ps); } else if(c.kind==='theory'||c.kind==='key') RT.order=c.fixed?c.opts.map((_,i)=>i):rmShuffle(c.opts.length); else rmWarm(c.ps);
 }
 const rmShuffle=n=>{ const a=[...Array(n).keys()]; for(let i=n-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
 function rmGrade(ok,k,practice){
@@ -8850,8 +9251,8 @@ function rmTabsHtml(){
 const rmClefName=c=>c==='g'?'grand staff':RM_CLEF[c].name.toLowerCase()+' clef';
 const RM_DIR={up:'↑',down:'↓',together:'together'};
 // what a card is called in lists: the note, the chord symbol, or the ear answer
-const rmTitle=c=>c.kind==='note'?c.name:c.kind==='chord'?c.sym:c.kind==='theory'||c.kind==='key'?c.title:c.title+(RM_DIR[c.how]?(c.how==='together'?' (together)':' '+RM_DIR[c.how]):'');
-const rmSub=c=>c.kind==='note'?`Note · ${rmClefName(c.clef)}`:c.kind==='theory'?`Theory · lesson ${RM_LESSON[c.lesson].n}, ${RM_LESSON[c.lesson].title}`:c.kind==='key'?RM_SET[c.set].name:c.kind==='chord'?`${c.invName} · ${rmClefName(c.clef)}`:RM_SET[c.set].name;
+const rmTitle=c=>c.kind==='scale'?c.title:c.kind==='note'?c.name:c.kind==='chord'?c.sym:c.kind==='theory'||c.kind==='key'?c.title:c.title+(RM_DIR[c.how]?(c.how==='together'?' (together)':' '+RM_DIR[c.how]):'');
+const rmSub=c=>c.kind==='scale'?RM_SET[c.set].name:c.kind==='note'?`Note · ${rmClefName(c.clef)}`:c.kind==='theory'?`Theory · lesson ${RM_LESSON[c.lesson].n}, ${RM_LESSON[c.lesson].title}`:c.kind==='key'?RM_SET[c.set].name:c.kind==='chord'?`${c.invName} · ${rmClefName(c.clef)}`:RM_SET[c.set].name;
 // an ear answer's button: the short name, and the full one under it
 function rmOptHtml(s,o,cls,dis){
   if(s.how==='prog'||s.how==='scale'){ const x=s.how==='prog'?RM_PROGS[o]:RM_SCALES[o]; return `<button type="button" class="ropt${cls}" data-rmopt="${o}" ${dis?'disabled':''}><b>${esc(x.name)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:''}</button>`; }
@@ -8891,7 +9292,7 @@ function rmPlayHtml(c,ex){
   if(s.how==='together') return `<div class="rplay">${b('block','Again')}${b('seq','One by one')}</div>`;
   return `<div class="rplay">${b('block','Again')}${b('arp','Arpeggio')}</div>`;
 }
-const rmStaff=c=>c.kind==='rhythm'?(()=>{ const p=rhSample(c); return p?rhSvg(p,{label:c.title}):''; })():c.grand?rmGrandSvg(c.grand===1?{t:c.clef==='t'?c.ps:[],b:c.clef==='b'?c.ps:[]}:c.grand,{label:c.kind==='note'?'A note on the grand staff':'A chord on the grand staff',extra:RT&&RT.guess&&RT.k===c.k?RT.guess:null,extraClef:c.clef}):rmStaffSvg(c.clef,c.ps,{range:RM_RANGE[c.kind],label:c.kind==='note'?'A note on the '+rmClefName(c.clef):'A chord on the '+rmClefName(c.clef),extra:RT&&RT.guess&&RT.k===c.k?RT.guess:null});
+const rmStaff=c=>c.kind==='scale'?'':c.kind==='rhythm'?(()=>{ const p=rhSample(c); return p?rhSvg(p,{label:c.title}):''; })():c.grand?rmGrandSvg(c.grand===1?{t:c.clef==='t'?c.ps:[],b:c.clef==='b'?c.ps:[]}:c.grand,{label:c.kind==='note'?'A note on the grand staff':'A chord on the grand staff',extra:RT&&RT.guess&&RT.k===c.k?RT.guess:null,extraClef:c.clef}):rmStaffSvg(c.clef,c.ps,{range:RM_RANGE[c.kind],label:c.kind==='note'?'A note on the '+rmClefName(c.clef):'A chord on the '+rmClefName(c.clef),extra:RT&&RT.guess&&RT.k===c.k?RT.guess:null});
 /* ---------- rhythm reading: read it, then tap it in time (never heard before the answer) ---------- */
 // RT.rh: {state: 'ready' | 'count' | 'tap' | 'done', t0: the audio clock at beat 1, taps, j: the judgement, again}
 const rhBpm=()=>RM.set.bpm||72, rhMetro=()=>RM.set.metro!==0;
@@ -8983,13 +9384,50 @@ function rmModeHtml(){
   const m=RM.set.mode, n=mode=>rmDueCount(mode);
   return `<div class="chips rmode" role="group" aria-label="What to train">${[['read','Reading',RM_ICON.note],['ear','Ear training',RM_ICON.ear],['rhythm','Rhythm',RM_ICON.rhythm]].map(([id,l,ic])=>`<button type="button" class="chip" data-rmmode="${id}" aria-pressed="${m===id}">${ic} ${l}${n(id)?` <span class="rdue" title="${n(id)} reviews due">${n(id)}</span>`:''}${rmNewLeft(id)&&rmItems(id).some(k=>!RM.p[k])?` <span class="rnewc" title="${rmNewLeft(id)} new cards left today">+${rmNewLeft(id)}</span>`:''}</button>`).join('')}</div>`;
 }
+/* ---------- scale formula cards: the formula as a grid of degrees, or a question from a root ---------- */
+// focus: Read music shows only some sets (the guitar's Scale formulas opens it on its four), new cards past the daily number
+let RM_FOCUS=null, RM_FOCUS_L=null;
+function rmFocusOn(ids,label){ RM_FOCUS_L=label||null;
+  RM.set.sets=RM_SETS.map(s=>s.id).filter(id=>RM.set.sets.indexOf(id)>=0||ids.indexOf(id)>=0); RM.set.mode='read'; RM.set.t=Date.now(); rmSave();
+  RM_FOCUS=ids; RM_CONT=romeDay(); RM_CELEBRATE=false; RMV=null; rmStop(); RT=null; rmNew(); renderRead(); scrollTo(0,0);
+}
+const rmFocusHtml=()=>RM_FOCUS&&RM.set.mode==='read'?`<div class="rfocus"><span>Only: ${esc(RM_FOCUS_L||rmNames(RM_FOCUS))}</span><button type="button" class="btn quiet sm" data-rmact="unfocus">Show everything</button></div>`:'';
+const RF_ROWS=[2,3,4,5,6,7];
+const rfChips=n=>['♭'+n,String(n),'♯'+n];
+function rmFormGrid(c,sel,shown){
+  const x=RM_FORM[c.scale], want=new Set(x.deg);
+  return `<div class="fgrid" role="group" aria-label="Degrees"><div class="frow1"><span class="fdeg on">1</span></div>${RF_ROWS.map(n=>`<div class="frowd">${rfChips(n).map(d=>{
+    const on=sel.has(d), cls=shown?(want.has(d)&&on?' good':want.has(d)?' miss':on?' bad':''):(on?' on':'');
+    return `<button type="button" class="fdbtn${cls}" data-rmfd="${d}" aria-pressed="${on}" ${shown?'disabled':''}>${d}</button>`; }).join('')}</div>`).join('')}</div>`;
+}
+function rmScaleCardHtml(c,shown){
+  const set=RM_SET[c.set], x=RM_FORM[c.scale], nm=x.name[0].toUpperCase()+x.name.slice(1);
+  let h=`<div class="wcard vcard rcard rtcard"><div class="rset">${RM_ICON.book} ${esc(set.name)}</div>`;
+  if(c.form==='f'){
+    const ok=shown&&rmFormRight(c,RT.fsel);
+    h+=`<div class="rqq"><span>${esc(nm)}: which degrees? Mark them against the major scale (1 2 3 4 5 6 7).</span></div>`+rmFormGrid(c,RT.fsel,shown);
+    if(!shown) h+=`<button type="button" class="btn primary" data-rmact="fcheck">Check</button>`;
+    else h+=`<div class="rwhy ${ok?'ok':'no'}"><b>${ok?'Right.':'Not quite.'}</b> ${esc(nm)} is ${esc(x.deg.join(' '))}. ${esc(FORM_NOTE[c.scale]||'')}</div><button type="button" class="btn primary" data-rmact="next">Next</button>`;
+  }else{
+    const q=RT.sq; h+=rmQuizHtml({k:c.k,q:q.q,opts:q.opts,ans:q.ans},q.opts.map((_,i)=>i),shown?RT.pick:null);
+    if(shown) h+=rmWhyHtml({opts:q.opts,ans:q.ans,why:q.why+' '+(FORM_NOTE[c.scale]||'')},RT.pick)+`<button type="button" class="btn primary" data-rmact="next">Next</button>`;
+  }
+  return h+`</div>`;
+}
+const rmFormRight=(c,sel)=>{ const want=RM_FORM[c.scale].deg.filter(d=>d!=='1'); return sel.size===want.length&&want.every(d=>sel.has(d)); };
+function rmFormCheck(){ if(!RT||RT.phase!=='ask') return; const c=rmCard(RT.k); RT.phase='shown'; rmAdvance(rmFormRight(c,RT.fsel)); renderRead(); }
 function rmTrainHtml(){
-  const goal=rmGoal(), n=rmToday(); let h=rmTabsHtml()+rmModeHtml();
+  const goal=rmGoal(), n=rmToday(); let h=rmTabsHtml()+rmModeHtml()+rmFocusHtml();
   h+=`<div class="vgoal"><div class="vbar"><i style="width:${Math.min(100,Math.round(n/goal*100))}%"></i></div><div class="vgl"><span>Daily goal</span><span class="mono">${n} / ${goal}</span></div></div>`;
   h+=queueHtml(rmDueCount(),rmNewLeft(),rmNewMax());
   if(RM_CELEBRATE||n>=goal&&RM_CONT!==romeDay()&&!(RT&&RT.phase==='shown')) return h+rmGoalHtml();
   if(!RT) return h+(RM.set.mode==='ear'&&RM.set.sets.some(x=>x==='e1'||x==='e2')?`<div class="hint">The interval cards come in once each interval is learned: start with Intervals one by one.</div><div class="rplay"><button type="button" class="btn primary" data-rmivs>${RM_ICON.ear} Intervals one by one</button></div>`:`<div class="hint">Nothing to practise: turn on at least one set of ${RM.set.mode==='ear'?'ear training cards':'cards'} in the Cards tab${RM.set.mode==='ear'?'':', and one clef in Settings'}.</div>`);
   const c=rmCard(RT.k), shown=RT.phase==='shown', set=RM_SET[c.set];
+  if(c.kind==='scale'){
+    h+=rmScaleCardHtml(c,shown);
+    if(RT.practice) h+=`<div class="hint">Nothing of these is due and today’s new cards are in, so this is practice: it doesn’t change your review schedule.</div>`;
+    return h+`<div class="hint">${c.form==='f'?'Tap each degree the scale has (the 1 is always there), then Check.':'Answer with the buttons, or the number keys; Enter goes on.'} A spelling or degree question comes from a new root each time. Each card comes back after 1, 3, 7, 30 and 90 days. The guitar’s Theory › Scale formulas shows every formula side by side.</div>`;
+  }
   if(c.kind==='rhythm'){
     h+=rhCardHtml(c);
     if(RT.practice) h+=`<div class="hint">Today’s reviews and new rhythms are done, so this is practice: it doesn’t change your review schedule.</div>`;
@@ -9051,7 +9489,7 @@ function rmSetStats(id){
 }
 function rmSetRow(s){
   const st=rmSetStats(s.id), on=RM.set.sets.indexOf(s.id)>=0;
-  const art=s.kind==='ear'||s.kind==='theory'||s.kind==='key'||s.kind==='rhythm'?`<span class="rsetart rsetear">${RM_ICON[s.kind==='ear'?'ear':s.kind==='rhythm'?'rhythm':'book']}</span>`:(()=>{ const ex=rmCard(rmSetKeys(s.id)[s.kind==='note'?10:s.kind==='gnote'?24:0]); return `<span class="rsetart">${ex.grand?rmGrandSvg(ex.grand===1?{t:ex.clef==='t'?ex.ps:[],b:ex.clef==='b'?ex.ps:[]}:ex.grand,{thumb:true,label:s.name}):rmStaffSvg(ex.clef,ex.ps,{thumb:true,label:s.name})}</span>`; })();
+  const art=s.kind==='ear'||s.kind==='theory'||s.kind==='key'||s.kind==='scale'||s.kind==='rhythm'?`<span class="rsetart rsetear">${RM_ICON[s.kind==='ear'?'ear':s.kind==='rhythm'?'rhythm':'book']}</span>`:(()=>{ const ex=rmCard(rmSetKeys(s.id)[s.kind==='note'?10:s.kind==='gnote'?24:0]); return `<span class="rsetart">${ex.grand?rmGrandSvg(ex.grand===1?{t:ex.clef==='t'?ex.ps:[],b:ex.clef==='b'?ex.ps:[]}:ex.grand,{thumb:true,label:s.name}):rmStaffSvg(ex.clef,ex.ps,{thumb:true,label:s.name})}</span>`; })();
   return `<label class="rsetrow${on?' on':''}"><input type="checkbox" data-rmset="${s.id}" ${on?'checked':''}>${art}<span class="rsettext"><b>${esc(s.name)}</b><small>${esc(s.sub)}</small><small class="mono">${rmCount(st.n)} · ${st.seen} practised · ${st.mastered} mastered${st.due?` · ${st.due} due`:''}</small></span></label>`;
 }
 function rmSetsHtml(){
@@ -9060,7 +9498,7 @@ function rmSetsHtml(){
   h+=`<h3 class="rsethead">${RM_ICON.note} Reading</h3><div class="rsets">${RM_SETS.filter(s=>!s.retired&&(s.kind==='note'||s.kind==='chord')).map(rmSetRow).join('')}</div><h3 class="rsethead">${RM_ICON.note} Grand staff</h3><div class="hint">Both staves together, as in piano music: notes on either staff, and chords with the bass in the left hand and the rest in the right. The inversion is read from the bass alone.</div><div class="rsets">${RM_SETS.filter(s=>s.kind==='gnote'||s.kind==='gchord').map(rmSetRow).join('')}</div>`;
   h+=`<h3 class="rsethead">${RM_ICON.rhythm} Rhythm</h3><div class="rsets">${RM_SETS.filter(s=>s.kind==='rhythm').map(rmSetRow).join('')}</div>`;
   h+=`<h3 class="rsethead">${RM_ICON.ear} Ear training</h3><div class="rsets">${RM_SETS.filter(s=>s.kind==='ear').map(rmSetRow).join('')}</div>`;
-  h+=`<h3 class="rsethead">${RM_ICON.book} Theory</h3><div class="rsets">${RM_SETS.filter(s=>s.kind==='theory'||s.kind==='key').map(rmSetRow).join('')}</div><div class="hint">The check questions of the lessons in Learn come into training once a lesson is checked; the key cards are trained with the reading cards.</div>`;
+  h+=`<h3 class="rsethead">${RM_ICON.book} Theory</h3><div class="rsets">${RM_SETS.filter(s=>s.kind==='theory'||s.kind==='key'||s.kind==='scale').map(rmSetRow).join('')}</div><div class="hint">The check questions of the lessons in Learn come into training once a lesson is checked; the key cards are trained with the reading cards.</div>`;
   return h;
 }
 function rmHistHtml(){
@@ -9077,6 +9515,10 @@ function rmHistHtml(){
 }
 function rmCardViewHtml(){
   const c=rmCard(RMV.k), st=RM.p[c.k], ex=RMV.ex;
+  if(c.kind==='scale'){ const x=RM_FORM[c.scale], nm=x.name[0].toUpperCase()+x.name.slice(1), r=rmScaleQ(Object.assign({},c,{form:'s'}),()=>0);
+    return `<div class="vhead"><button type="button" class="btn quiet sm" data-rmact="back">‹ Back</button></div><div class="wcard vcard rcard rtcard"><div class="rset">${RM_ICON.book} ${esc(RM_SET[c.set].name)}</div>`
+      +`<div class="rsym">${esc(c.title)}</div><div class="rdet">${esc(nm)}: ${esc(x.deg.join(' '))}${rsSpellable(x)?` · from C: ${esc(rsNotes(x,'C').join(' '))}`:''}</div><div class="hint">${esc(FORM_NOTE[c.scale]||'')}</div>`
+      +`<div class="vprog">${vStarsHtml(st?st.b:0)}<span class="hint">${st?`Practised ${st.n} ${st.n===1?'time':'times'}, right ${st.ok} · ${nextReviewText(st)}`:'Not practised yet'}</span></div></div>`; }
   if(c.kind==='theory'||c.kind==='key') return `<div class="vhead"><button type="button" class="btn quiet sm" data-rmact="back">‹ Back</button></div><div class="wcard vcard rcard rtcard"><div class="rset">${RM_ICON.book} ${c.kind==='key'?esc(RM_SET[c.set].name):'Theory · lesson '+RM_LESSON[c.lesson].n}</div>`
     +rmQuizHtml(c,c.opts.map((_,i)=>i),c.ans)+rmWhyHtml(c,c.ans)+`<div class="rplay"><button type="button" class="btn quiet sm" data-rmlesson="${c.lesson}">Read the lesson: ${esc(RM_LESSON[c.lesson].title)}</button></div>`
     +`<div class="vprog">${vStarsHtml(st?st.b:0)}<span class="hint">${st?`Practised ${st.n} ${st.n===1?'time':'times'}, right ${st.ok} · ${nextReviewText(st)}`:'Not practised yet'}</span></div></div>`;
@@ -9347,8 +9789,8 @@ function rmOption(o){
   if(!ok){ const len=rmEarPlay(RT.yours,0,false); rmEarPlay(RT.ex,len+0.3); }
 }
 function rmTheory(i){
-  if(!RT||RT.phase!=='ask') return; const c=rmCard(RT.k); if(c.kind!=='theory'&&c.kind!=='key') return;
-  RT.pick=i; RT.phase='shown'; rmAdvance(i===c.ans); renderRead();
+  if(!RT||RT.phase!=='ask') return; const c=rmCard(RT.k); if(c.kind!=='theory'&&c.kind!=='key'&&c.kind!=='scale') return;
+  RT.pick=i; RT.phase='shown'; rmAdvance(i===(c.kind==='scale'?RT.sq.ans:c.ans)); renderRead();
 }
 function rmJudge(ok){ if(!RT||RT.phase!=='shown') return; rmAdvance(ok); rmNext(); }
 // what a play button plays, on the card in training or the one opened from the history
@@ -9362,7 +9804,7 @@ function rmPlayBtn(how){
   rmPlay(ex.ps,how);
 }
 $('rmbody').addEventListener('click',e=>{
-  const t=e.target.closest('[data-rmtab],[data-rmmode],[data-rmact],[data-rmlet],[data-rmopt],[data-rmplay],[data-rmopen],[data-rmflip],[data-rmtap],[data-rmlesson],[data-rmans],[data-rmexp],[data-rmpractice],[data-rmcof],[data-rmsongs],[data-rmivplay],[data-rmivs],[data-rmiv],[data-rmivp],[data-rmivtune],[data-rmivn],[data-rmivq],[data-rmivqa]'); if(!t) return;
+  const t=e.target.closest('[data-rmtab],[data-rmmode],[data-rmact],[data-rmlet],[data-rmopt],[data-rmplay],[data-rmopen],[data-rmflip],[data-rmtap],[data-rmlesson],[data-rmans],[data-rmexp],[data-rmpractice],[data-rmcof],[data-rmsongs],[data-rmivplay],[data-rmivs],[data-rmiv],[data-rmivp],[data-rmivtune],[data-rmivn],[data-rmivq],[data-rmivqa],[data-rmfd]'); if(!t) return;
   if(t.hasAttribute('data-rmsongs')){ rmOpenSongs(); return; }
   if(t.hasAttribute('data-rmivs')){ rmOpenIvs(); return; }
   if(t.dataset.rmiv){ const [id,d]=t.dataset.rmiv.split('|'); rmOpenIv(id,d,t.hasAttribute('data-replace')); return; }
@@ -9373,6 +9815,7 @@ $('rmbody').addEventListener('click',e=>{
   if(t.hasAttribute('data-rmcof')){ rmGoCircle(); return; }
   if(t.dataset.rmexp){ rmPlayEx(rmExById(t.dataset.rmexp),t.dataset.how,t.closest('.rex')); return; }
   if(t.dataset.rmpractice){ rmPractice(t.dataset.rmpractice); return; }
+  if(t.dataset.rmfd){ if(RT&&RT.phase==='ask'&&RT.fsel){ const d=t.dataset.rmfd; if(RT.fsel.has(d)) RT.fsel.delete(d); else RT.fsel.add(d); renderRead(); } return; }
   if(t.dataset.rmans){ const a=t.dataset.rmans.split('|'), i=+a.pop(), k=a.join('|'); if(RMV&&RMV.tab==='lesson') rmLessonAnswer(k,i); else rmTheory(i); return; }
   if(t.dataset.rmmode){ if(RM.set.mode!==t.dataset.rmmode){ RM.set.mode=t.dataset.rmmode; RM.set.t=Date.now(); rmSave(); rmStop(); rmNew(); renderRead(); } return; }
   if(t.dataset.rmplay){ e.stopPropagation(); rmPlayBtn(t.dataset.rmplay); return; }
@@ -9382,6 +9825,8 @@ $('rmbody').addEventListener('click',e=>{
   if(t.dataset.rmflip){ rmFlip(+t.dataset.rmflip); return; }
   const a=t.dataset.rmact;
   if(a==='next'){ clearTimeout(rmTimer); rmNext(); return; }
+  if(a==='fcheck'){ rmFormCheck(); return; }
+  if(a==='unfocus'){ RM_FOCUS=null; rmStop(); RT=null; rmNew(); renderRead(); return; }
   if(a==='missed'||a==='knew'){ e.stopPropagation(); rmJudge(a==='knew'); return; }
   if(a==='cont'){ RM_CONT=romeDay(); RM_CELEBRATE=false; if(RT&&RT.ex) RT.fresh=true; renderRead(); return; }
   if(a==='back'){ navBack(rmBack); return; }
@@ -9421,6 +9866,13 @@ document.addEventListener('keydown',e=>{
     else if(r.state==='done'&&e.key==='Enter'){ e.preventDefault(); rmNext(); }
     return; }
   if(c.kind==='note'){ const L=e.key.toUpperCase(); if(RT.phase==='ask'&&/^[A-G]$/.test(L)){ e.preventDefault(); rmLetter(L); } else if(RT.phase==='shown'&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); clearTimeout(rmTimer); rmNext(); } return; }
+  if(c.kind==='scale'){
+    const i='1234567890'.indexOf(e.key);
+    if(RT.phase==='ask'&&c.form!=='f'&&i>=0&&i<RT.order.length){ e.preventDefault(); rmTheory(RT.order[i]); }
+    else if(RT.phase==='ask'&&c.form==='f'&&e.key==='Enter'){ e.preventDefault(); rmFormCheck(); }
+    else if(RT.phase==='shown'&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); rmNext(); }
+    return;
+  }
   if(c.kind==='theory'||c.kind==='key'){
     const i='1234567890'.indexOf(e.key);
     if(RT.phase==='ask'&&i>=0&&i<RT.order.length){ e.preventDefault(); rmTheory(RT.order[i]); }
@@ -10942,7 +11394,7 @@ function reviewBusy(section){
 function updateReviewButtons(){
   const all=exerciseHistory();
   document.querySelectorAll('[data-review]').forEach(b=>{
-    b.closest('.review-bar').hidden=b.dataset.review==='music'&&['circle','library','tuner','fit'].includes(S.mode);
+    b.closest('.review-bar').hidden=b.dataset.review==='music'&&['circle','library','tuner','fit','formula'].includes(S.mode);
     const n=(all[reviewSection(b.dataset.review)]||[]).length;
     b.textContent='Previous exercises'+(n?' · '+n:''); b.disabled=!!reviewBusy(b.dataset.review);
     b.title=b.disabled?'Available after this timed run or move sequence.':'';

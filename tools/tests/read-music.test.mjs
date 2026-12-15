@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 // the read music data block of the app is pure: run it on its own
 const src=await readFile(new URL('../../src/app.html',import.meta.url),'utf8');
 const a=src.indexOf('/* ---------- read music data'), b=src.indexOf('/* ---------- end of read music data ---------- */');
-const R=new Function(src.slice(a,b)+';return {RM_SETS,RM_SET,RM_KEYSET,RM_RANGE,RM_NX,RM_Y0,RM_IVI,RM_QI,rmSetKeys,rmCard,rmStaffSvg,rmLayout,rmStep,rmP,rmSci,rmMidi,rmEarExample,rmGuessPitch,rmNm,RM_LESSONS,RM_LESSON,rmEx,rmStaffRow,rmKeyAlt,RM_KEYS,RM_KSIG,RM_MAJ,RM_DIA3,RM_DIA7,RM_PROGS,RM_SCALES,rmProg,rmScale,rhMeter,rhParse,rhBuild,rhJudge,rhNewPattern,rhSvg,RH_SIMPLE,RH_COMPOUND,RH_METERS};')();
+const R=new Function(src.slice(a,b)+';return {RM_SETS,RM_SET,RM_KEYSET,RM_RANGE,RM_NX,RM_Y0,RM_IVI,RM_QI,rmSetKeys,rmCard,rmStaffSvg,rmLayout,rmStep,rmP,rmSci,rmMidi,rmEarExample,rmGuessPitch,rmNm,RM_LESSONS,RM_LESSON,rmEx,rmStaffRow,rmKeyAlt,RM_KEYS,RM_KSIG,RM_MAJ,RM_DIA3,RM_DIA7,RM_PROGS,RM_SCALES,rmProg,rmScale,rhMeter,rhParse,rhBuild,rhJudge,rhNewPattern,rhSvg,RH_SIMPLE,RH_COMPOUND,RH_METERS,RM_FORMS,RM_FORM,rsSpell,rsNotes,rsSpellable,rmScaleQ,RS_ROOTS};')();
 const json=async f=>JSON.parse(await readFile(new URL('./fixtures/'+f,import.meta.url),'utf8'));
 
 test('the chords are the 1392 of the Anki deck: same symbol, name, inversion, clef, level and pitches',async()=>{
@@ -217,4 +217,23 @@ test('taps: on time, a steady delay forgiven, a missed note and an extra tap',()
   const miss=R.rhJudge(exp,[0,500,1250,1500],500); assert.deepEqual(miss.st,['ok','ok','missed','ok','ok']); assert.ok(!miss.correct);
   const extra=R.rhJudge(exp,[0,250,500,1000,1250,1500],500); assert.equal(extra.extra.length,1); assert.ok(!extra.correct);
   const sloppy=R.rhJudge(exp,[0,500,1000,1150,1500],500); assert.equal(sloppy.st[3],'early');
+});
+
+test('scale formulas: every spelling has one letter per degree and the right notes, from every root',()=>{
+  const pcOf=n=>({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[n[0]]+[...n.slice(1)].reduce((a,c)=>a+({'♯':1,'♭':-1,'𝄪':2,'𝄫':-2}[c]||0),0)+24)%12;
+  assert.equal(R.rsSpell('D',3,3),'F'); assert.equal(R.rsSpell('E♭',6,4),'A'); assert.equal(R.rsSpell('F♯',4,3),'A♯');
+  for(const x of R.RM_FORMS.filter(R.rsSpellable)) for(const r of R.RS_ROOTS){
+    const ns=R.rsNotes(x,r); assert.equal(new Set(ns.map(n=>n[0])).size,7,`${r} ${x.name}`);
+    ns.forEach((n,i)=>assert.equal(pcOf(n),(pcOf(r)+x.st[i])%12,`${r} ${x.name}: ${n}`));
+  }
+  assert.deepEqual(R.rsNotes(R.RM_FORM.dor,'D'),['D','E','F','G','A','B','C']);
+  assert.deepEqual(R.rsNotes(R.RM_FORM.lyd,'F'),['F','G','A','B','C','D','E']);
+});
+
+test('scale formula questions: one right answer among different options, no double sharps or flats',()=>{
+  const keys=[...R.RM_KEYSET.keys()].filter(k=>k[0]==='x'); assert.ok(keys.length>=40);
+  for(const k of keys){ const c=R.rmCard(k); if(c.form==='f'){ assert.ok(R.RM_FORM[c.scale]); continue; }
+    const rnd=seeded(k.length*13+5);
+    for(let i=0;i<25;i++){ const q=R.rmScaleQ(c,rnd); assert.ok(q.ans>=0,k); assert.equal(new Set(q.opts).size,q.opts.length,k);
+      assert.ok(!q.opts[q.ans].match(/[𝄪𝄫?]/),`${k}: ${q.opts[q.ans]}`); if(c.form==='s') assert.ok(q.opts.length>=3,k); } }
 });
