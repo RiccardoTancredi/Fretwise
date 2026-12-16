@@ -4154,10 +4154,12 @@ function revealBlind(){ const q=WSN&&WSN.q; if(!q||!q.blind||q.shown) return; q.
 function answerBlind(ok){
   const q=WSN.q; if(!q||!q.blind||!q.shown||q.pick) return;
   q.pick=ok?q.id:'-';
-  if(!ok){ WSN.mistakes++; if(!WSN.requeued.has(q.id)){ WSN.requeued.add(q.id); WSN.queue.push(q.id); } }
+  if(!ok){ WSN.mistakes++; WSN.requeued.add(q.id); WSN.queue.push(q.id); }
   if(WSN.results[q.id]==null) WSN.results[q.id]=ok;
   commitWordAnswer(q.id);
   rememberExercise('words',{kind:'word',title:'Word recall',ok,blind:1,lang:sesLang(WSN,q.id),wordId:q.id,dir:q.dir});
+  // straight on to the next word; the last one waits for Finish
+  if(WSN.qi+1<WSN.queue.length){ nextQuiz(); return; }
   renderWords();
 }
 function answerQuiz(optId){
@@ -10588,8 +10590,8 @@ function answerPaint(k){
   const it=PSN.items[PSN.i]; if(it.pick!=null) return;
   it.pick=k; const ok=pRight(it); if(ok&&!it.again) PSN.right++;
   rememberExercise('paintings',{kind:'painting',title:pQuestion(it),ok,work:it.x,answer:pAnswer(it),picked:it.opts[k]});
-  // a miss comes back once at the end of the round, with the same question; that second answer sets its next review
-  if(!ok&&!it.again) PSN.items.push({x:it.x,kind:it.kind,opts:shuffle(it.opts.slice()),pick:null,again:true});
+  // missed: back at the end of the round, as often as it is missed (only the first answer counts)
+  if(!ok) PSN.items.push({x:it.x,kind:it.kind,opts:shuffle(it.opts.slice()),pick:null,again:true});
   scorePaint(it,ok); pSave(); pStoreSession(); bump('paintings'); renderPaint();
 }
 function nextPaint(){
