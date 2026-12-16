@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 // the read music data block of the app is pure: run it on its own
 const src=await readFile(new URL('../../src/app.html',import.meta.url),'utf8');
 const a=src.indexOf('/* ---------- read music data'), b=src.indexOf('/* ---------- end of read music data ---------- */');
-const R=new Function(src.slice(a,b)+';return {RM_SETS,RM_SET,RM_KEYSET,RM_RANGE,RM_NX,RM_Y0,RM_IVI,RM_QI,rmSetKeys,rmCard,rmStaffSvg,rmLayout,rmStep,rmP,rmSci,rmMidi,rmEarExample,rmGuessPitch,rmNm,RM_LESSONS,RM_LESSON,rmEx,rmStaffRow,rmKeyAlt,RM_KEYS,RM_KSIG,RM_MAJ,RM_DIA3,RM_DIA7,RM_PROGS,RM_SCALES,rmProg,rmScale,rhMeter,rhParse,rhBuild,rhJudge,rhNewPattern,rhSvg,RH_SIMPLE,RH_COMPOUND,RH_METERS,RM_FORMS,RM_FORM,rsSpell,rsNotes,rsSpellable,rmScaleQ,RS_ROOTS};')();
+const R=new Function(src.slice(a,b)+';return {RM_SETS,RM_SET,RM_KEYSET,RM_RANGE,RM_NX,RM_Y0,RM_IVI,RM_QI,rmSetKeys,rmCard,rmStaffSvg,rmLayout,rmStep,rmP,rmSci,rmMidi,rmEarExample,rmGuessPitch,rmNm,RM_LESSONS,RM_LESSON,rmEx,rmStaffRow,rmKeyAlt,RM_KEYS,RM_KSIG,RM_MAJ,RM_DIA3,RM_DIA7,RM_PROGS,RM_SCALES,rmProg,rmScale,rhMeter,rhParse,rhBuild,rhJudge,rhNewPattern,rhSvg,RH_SIMPLE,RH_COMPOUND,RH_METERS,RM_FORMS,RM_FORM,rsSpell,rsNotes,rsSpellable,rmScaleQ,RS_ROOTS,RM_KEYS};')();
 const json=async f=>JSON.parse(await readFile(new URL('./fixtures/'+f,import.meta.url),'utf8'));
 
 test('the chords are the 1392 of the Anki deck: same symbol, name, inversion, clef, level and pitches',async()=>{
@@ -236,4 +236,13 @@ test('scale formula questions: one right answer among different options, no doub
     const rnd=seeded(k.length*13+5);
     for(let i=0;i<25;i++){ const q=R.rmScaleQ(c,rnd); assert.ok(q.ans>=0,k); assert.equal(new Set(q.opts).size,q.opts.length,k);
       assert.ok(!q.opts[q.ans].match(/[𝄪𝄫?]/),`${k}: ${q.opts[q.ans]}`); if(c.form==='s') assert.ok(q.opts.length>=3,k); } }
+});
+
+test('key cards: the scale, the signature and the chords of every major key, one right answer each',()=>{
+  const keys=[...R.RM_KEYSET.keys()].filter(k=>k[0]==='y'); assert.equal(keys.length,48);
+  for(const k of keys){ const c=R.rmCard(k); assert.ok(c.ans>=0&&c.ans<c.opts.length,k); assert.equal(new Set(c.opts).size,c.opts.length,k); assert.ok(c.opts.length>=4,k); }
+  assert.equal(R.rmCard('y|s|0').opts[0],'C D E F G A B');
+  assert.equal(R.rmCard('y|s|6').opts[0],'F♯ G♯ A♯ B C♯ D♯ E♯');
+  assert.equal(R.rmCard('y|b|10').opts[0],'2 flats: B♭ E♭');
+  assert.equal(R.rmCard('y|h|0').opts[0],'Cmaj7 · Dm7 · Em7 · Fmaj7 · G7 · Am7 · Bm7♭5');
 });

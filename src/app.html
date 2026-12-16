@@ -178,6 +178,14 @@ svg .mk-sel circle.c{fill:var(--pearl);fill-opacity:.92} svg .mk-sel text{fill:#
 .fdbtn.good{background:var(--good);color:var(--on-good);border-color:var(--good)}
 .fdbtn.bad{background:var(--bad);color:var(--on-bad);border-color:var(--bad)}
 .fdbtn.miss{border:2px dashed var(--good)}
+.rpath{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;display:grid;gap:8px}
+.rpathhead{font-size:.95rem}
+.rpsteps{display:flex;flex-wrap:wrap;gap:6px}
+.rpstep{display:flex;flex-direction:column;align-items:center;min-width:54px;padding:4px 8px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);font-family:var(--font-mono)}
+.rpstep small{font-size:.72rem;opacity:.8}
+.rpstep.ok{background:var(--good);color:var(--on-good);border-color:var(--good)}
+.rpstep.todo{border-style:dashed;background:transparent}
+.rlrow.locked{opacity:.6}
 .rfocus{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-radius:12px;background:var(--surface-2);margin:8px 0;font-size:.95rem}
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .btn{border:1px solid var(--line);background:var(--surface-2);border-radius:10px;padding:10px 16px;font-weight:700;min-height:44px}
@@ -7414,7 +7422,11 @@ function vNew(){ const it=vPick(); if(!it){ VT=null; return; } const x=vParse(it
 // a right answer moves a due form up a box; a wrong one brings it back in a few questions
 function vApply(had,ok,now){
   const v=Object.assign({b:0,n:0,ok:0,due:0},had||{}); v.n++; v.last=now; v.r=ok?1:0; if(!had) v.f=now;   // f: first seen, for the new cards a day
-  if(ok){ v.ok++; if(!had||v.due<=now){ v.b=Math.min(SRS_DAYS.length-1,v.b+1); v.due=startOfDay(now)+SRS_DAYS[v.b]*DAY; } }
+  if(ok){ v.ok++; if(!had||v.due<=now){
+    // remembered after a long gap: at least the step that gap has shown, as in Anki
+    let nb=Math.min(SRS_DAYS.length-1,v.b+1); const gap=had&&had.last?(startOfDay(now)-startOfDay(had.last))/DAY:0;
+    while(nb<SRS_DAYS.length-1&&SRS_DAYS[nb+1]<=gap) nb++;
+    v.b=nb; v.due=startOfDay(now)+SRS_DAYS[v.b]*DAY; } }
   else{ v.b=0; v.due=now; }
   return v;
 }
@@ -8796,6 +8808,42 @@ function rmKeyCard(k,set){
       :`The VII degree is a semitone below the tonic: ${rmNm(r)}, then ${kn}. A major key has only one half-diminished chord, so it gives the key away.`,
     title:`${sym}: ${v?'V7':'VIIø'} of ${kn} major`,ex:{clef:'t',key:RM_KSIG[key],cols:[rmChordAt(r,q)],labels:[v?'V7':'VIIø'],cap:''},exAfter:true};
 }
+// the major keys as wholes: a scale spelled with all its sharps or flats, a key signature both ways, and the
+// seven seventh chords of a key in one row. "y|s|<key>", "y|a|<key>" (signature to key), "y|b|<key>" (key to
+// signature), "y|h|<key>"; answered like the other key cards
+const RM_SHARPS=['F♯','C♯','G♯','D♯','A♯','E♯','B♯'], RM_FLATS=['B♭','E♭','A♭','D♭','G♭','C♭','F♭'];
+const rmSigText=n=>n===0?'no sharps or flats':n>0?`${n} ${n===1?'sharp':'sharps'}: ${RM_SHARPS.slice(0,n).join(' ')}`:`${-n} ${n===-1?'flat':'flats'}: ${RM_FLATS.slice(0,-n).join(' ')}`;
+const rmAlter=(n,up)=>{ const acc=n.slice(1), na=up?({'♭':'','':'♯'}[acc]):({'♯':'','':'♭'}[acc]); return na==null?null:n[0]+na; };
+function rmMKeyCard(k,set){
+  const a=k.split('|'), key=+a[2], kn=RM_KEYS[key], sig=RM_KSIG[key], notes=rsNotes(RM_FORM.maj,kn), tonic=rmP(kn+'4');
+  const alts=sig>0?RM_SHARPS.slice(0,sig):sig<0?RM_FLATS.slice(0,-sig):[], altTxt=alts.length?alts.join(', '):'none';
+  if(a[1]==='s'){
+    // three wrong spellings, each one note off by a sharp or a flat; which note moves depends on the key
+    const opts=[notes.join(' ')], tries=[[2,1],[6,0],[3,1],[5,0],[1,0],[4,1],[6,1],[2,0],[3,0]].map(([i,u])=>[(i+key)%6+1,u]);
+    for(const [i,u] of tries){ if(opts.length>=4) break; const n=rmAlter(notes[i],!!u); if(!n) continue; const alt=notes.slice(); alt[i]=n; const s=alt.join(' '); if(opts.indexOf(s)<0) opts.push(s); }
+    return {k,set,kind:'key',q:`Spell the ${kn} major scale`,opts,ans:0,
+      why:`${kn} major has ${rmSigText(sig)}, so its scale is ${notes.join(' ')}. Every major scale is tone, tone, semitone, tone, tone, tone, semitone; the altered notes are exactly the ones in its key signature (${altTxt}).`,
+      title:`${kn} major: ${notes.join(' ')}`,ex:{clef:'t',key:sig,cols:RM_MAJ.map((s,d)=>[rmUp(tonic,d,s)]),labels:[],cap:''},exAfter:true};
+  }
+  if(a[1]==='a') return {k,set,kind:'key',q:'Which major key has this key signature?',opts:RM_KEYS,ans:key,grid:true,fixed:true,
+    why:sig===0?'No sharps or flats: C major.':sig>0?`With sharps the key is a semitone above the last sharp: the last of these is ${alts[alts.length-1]}, so ${kn} major.`:sig===-1?'One flat, B♭: F major (the one flat key to remember).':`With flats the key is the second-to-last flat: ${alts[alts.length-2]}, so ${kn} major.`,
+    title:`${rmSigText(sig)[0].toUpperCase()+rmSigText(sig).slice(1)}: ${kn} major`,ex:{clef:'t',key:sig,cols:[],labels:[],cap:''}};
+  if(a[1]==='b'){
+    const near=[sig+1,sig-1,-sig,sig+2].filter(n=>n>=-7&&n<=7&&n!==sig), opts=[rmSigText(sig)];
+    near.forEach(n=>{ if(opts.length<4&&opts.indexOf(rmSigText(n))<0) opts.push(rmSigText(n)); });
+    return {k,set,kind:'key',q:`What is the key signature of ${kn} major?`,opts,ans:0,
+      why:`${kn} major: ${rmSigText(sig)}. ${sig>0?'Sharps come in the order F C G D A E B, and the last one is a semitone below the key note.':sig<0?'Flats come in the order B E A D G C F, and the second-to-last one names the key.':'C major is the one with none.'}`,
+      title:`${kn} major: ${rmSigText(sig)}`,ex:{clef:'t',key:sig,cols:[],labels:[],cap:''},exAfter:true};
+  }
+  // the seven seventh chords; wrong rows: one chord of the wrong kind, or one root off by a sharp or flat
+  const row=RM_MAJ.map((s,d)=>rmSym(rmMid(rmUp(tonic,d,s)),RM_DIA7[d])), right=row.join(' · '), opts=[right];
+  const kinds=[[3,'7'],[4,'maj7'],[6,'m7'],[1,'7'],[2,'maj7'],[5,'7'],[0,'7']], sh=key%7;
+  for(let t=0;t<kinds.length&&opts.length<3;t++){ const [d,q]=kinds[(t+sh)%kinds.length], r=row.slice(); r[d]=rmSym(rmMid(rmUp(tonic,d,RM_MAJ[d])),q); const s=r.join(' · '); if(opts.indexOf(s)<0) opts.push(s); }
+  for(let t=1;t<7&&opts.length<4;t++){ const d=(t+key)%6+1, m=row[d].match(/^([A-G][♯♭]?)(.*)$/), n=m&&rmAlter(m[1],!/♯/.test(m[1])); if(!n) continue; const r=row.slice(); r[d]=n+m[2]; const s=r.join(' · '); if(opts.indexOf(s)<0) opts.push(s); }
+  return {k,set,kind:'key',q:`The seventh chords of ${kn} major, I to VII`,opts,ans:0,
+    why:`From the scale ${notes.join(' ')}, the same pattern in every major key: IΔ IIm7 IIIm7 IVΔ V7 VIm7 VIIø, so ${right}.`,
+    title:`${kn} major: ${right}`,ex:{clef:'t',key:sig,cols:RM_MAJ.map((s,d)=>rmChordAt(rmMid(rmUp(tonic,d,s)),RM_DIA7[d])),labels:RM_ROMAN.map((r,d)=>r+RM_RSUF[RM_DIA7[d]]),cap:''},exAfter:true};
+}
 // the sets, in the order they are learned: single notes, then the chord levels of the Anki deck; then ear training
 const RM_SETS=[
   {id:'nt',kind:'note',clef:'t',name:'Notes on the treble clef',sub:'From F3 to E6, up to three ledger lines'},
@@ -8837,8 +8885,12 @@ const RM_SETS=[
   // the check questions of the lessons: a lesson’s questions come into training once it has been checked
   {id:'th',kind:'theory',name:'Theory questions',sub:'The check questions of the lessons you have done'},
   // keys: the chords of the twelve major keys, and the key of a V7 or a half-diminished chord
-  {id:'k1',kind:'key',name:'Chords of a key',sub:'Which triad or seventh chord is on each degree, in all twelve major keys'},
-  {id:'k2',kind:'key',name:'Find the key',sub:'Which major key a V7 or a half-diminished chord belongs to'}
+  // retired: a card per degree and key asked the same thing 168 times; the key as a whole replaces them
+  {id:'k1',kind:'key',retired:true,name:'Chords of a key',sub:'Which triad or seventh chord is on each degree, in all twelve major keys'},
+  {id:'k2',kind:'key',retired:true,name:'Find the key',sub:'Which major key a V7 or a half-diminished chord belongs to'},
+  {id:'m1',kind:'key',name:'Major scales, spelled',sub:'All seven notes of each major scale, with its sharps or flats'},
+  {id:'m2',kind:'key',name:'Key signatures',sub:'From the signature to the key, and from the key to its sharps or flats'},
+  {id:'m3',kind:'key',name:'The chords of a key',sub:'The seven seventh chords of each major key, in one row'}
 ];
 const RM_SET=Object.fromEntries(RM_SETS.map(s=>[s.id,s]));
 // the pitches of a chord: the root on octave 4 (treble) or 2 (bass), the rest stacked above it;
@@ -8852,6 +8904,7 @@ function rmChordPitches(root,qid,inv,clef){
 function rmSetKeys(id){
   const s=RM_SET[id], out=[];
   if(s.kind==='note'){ const lo=rmStep(rmP(s.clef==='t'?'F3':'A1')); for(let st=lo;st<lo+21;st++) out.push('n|'+s.clef+'|'+RM_LET[st%7]+Math.floor(st/7)); return out; }
+  if(id[0]==='m'&&s.kind==='key') return RM_KEYS.flatMap((_,key)=>id==='m1'?['y|s|'+key]:id==='m2'?['y|a|'+key,'y|b|'+key]:['y|h|'+key]);
   if(s.kind==='key'){ RM_KEYS.forEach((_,key)=>{ if(id==='k1') RM_MAJ.forEach((_,d)=>['3','7'].forEach(t=>out.push(['k',id,key,d,t].join('|')))); else ['V','VII'].forEach(v=>out.push(['k',id,key,v].join('|'))); }); return out; }
   if(s.kind==='theory'){ RM_LESSONS.forEach(l=>l.quiz.forEach((_,i)=>out.push('t|'+l.id+'|'+i))); return out; }
   if(s.kind==='ear'){ if(s.how==='inv') s.q.forEach(q=>s.opts.forEach(i=>out.push('e|'+id+'|'+q+'|'+i))); else s.opts.forEach(o=>out.push('e|'+id+'|'+o)); return out; }
@@ -8878,6 +8931,7 @@ function rmCard(k){
   if(a[0]==='t'){ const l=RM_LESSON[a[1]], i=+a[2], q=l.quiz[i];
     return {k,set,kind:'theory',lesson:l.id,i,q:q.q,ex:q.ex?rmEx(q.ex):null,opts:q.o,ans:0,why:q.why,title:q.ex?q.q.replace(/\?$/,'')+': '+q.o[0]:q.q}; }
   if(a[0]==='k') return rmKeyCard(k,set);
+  if(a[0]==='y') return rmMKeyCard(k,set);
   if(a[0]==='e'){ const s=RM_SET[set], ans=s.how==='inv'?a[3]:a[2];
     return {k,set,kind:'ear',how:s.how,ans,q:s.how==='inv'?a[2]:s.how==='chord'?ans:null,title:rmOptName(s,ans,a[2])}; }
   const root=+a[1], q=RM_QI[a[2]], inv=+a[3], clef=a[4], ps=rmChordPitches(root,q.id,inv,clef);
@@ -9044,7 +9098,7 @@ function synthPiano(sr,midi){
   return y;
 }
 const RM_KEY='fretwise.read';
-const RM_SET_DEF={sets:['nt','nb','c1','g1','g2','e1','e4','r1'],clefs:['t','b'],sound:'piano',auto:'block',mode:'read',ear:1,grand:1,t:0};
+const RM_SET_DEF={sets:['nt','nb','c1','g1','g2','e1','e4','r1'],clefs:['t','b'],sound:'piano',auto:'block',mode:'today',ear:1,grand:1,t:0};
 // RM.p: card key -> {b, due, n, ok, r, last}, the same review boxes as words and verbs; RM.days: Rome day -> {time: right or not};
 // RM.learn: lesson id -> when its check was done
 let RM={p:{},hist:[],days:{},learn:{},set:Object.assign({},RM_SET_DEF),upd:0}, readDoc=null, rmWriting=false, rmAgain=false;
@@ -9055,6 +9109,7 @@ let RMV=null, RT=null, rmTimer=null, RM_CONT='', RM_CELEBRATE=false;
 // and, once, the grand staff's notes and triads; the retired chord levels go
 function rmFixSet(){ const s=RM.set; if(!s.ear){ s.sets=s.sets.concat(['e1','e4'].filter(x=>s.sets.indexOf(x)<0)); s.ear=1; }
   if(!s.grand){ s.sets=s.sets.concat(['g1','g2','r1'].filter(x=>s.sets.indexOf(x)<0)); s.grand=1; }
+  if(!s.keys2){ if(s.sets.some(x=>x==='k1'||x==='k2')) s.sets=s.sets.concat(['m1','m2','m3'].filter(x=>s.sets.indexOf(x)<0)); s.keys2=1; }
   s.sets=s.sets.filter(x=>RM_SET[x]&&!RM_SET[x].retired); }
 function rmLoad(){
   try{ const x=JSON.parse(LOCAL.getItem(RM_KEY)||'null'); if(x&&x.p) RM=Object.assign(RM,x); }catch(e){}
@@ -9064,7 +9119,7 @@ function rmStore(){ try{ LOCAL.setItem(RM_KEY,JSON.stringify(RM)); }catch(e){} }
 function rmSave(){ RM.upd=Date.now(); pruneDays(RM.days); rmStore(); pushRead(); }
 async function pushRead(){
   if(!readDoc) return; if(rmWriting){ rmAgain=true; return; } rmWriting=true;
-  try{ await readDoc.set({p:RM.p,hist:RM.hist.slice(-200),days:RM.days,learn:RM.learn,set:RM.set,upd:RM.upd,v:1}); }catch(e){}
+  try{ await readDoc.set({p:RM.p,hist:RM.hist.slice(-200),days:RM.days,learn:RM.learn,set:RM.set,acc:RM.acc||{},ivOpen:RM.ivOpen||0,upd:RM.upd,v:1}); }catch(e){}
   rmWriting=false; if(rmAgain){ rmAgain=false; pushRead(); }
 }
 function mergeRead(x){
@@ -9074,6 +9129,8 @@ function mergeRead(x){
   RM.hist.sort((a,b)=>a.t-b.t); RM.hist=RM.hist.slice(-200);
   Object.entries(x.days||{}).forEach(([d,m])=>{ Object.assign(RM.days[d]||(RM.days[d]={}),m); });
   Object.entries(x.learn||{}).forEach(([id,t])=>{ if(!RM.learn[id]) RM.learn[id]=t; });
+  RM.acc=RM.acc||{}; Object.entries(x.acc||{}).forEach(([k,v])=>{ const m=RM.acc[k]; if(!m||(v.t||0)>(m.t||0)) RM.acc[k]=v; });
+  RM.ivOpen=Math.max(RM.ivOpen||0,x.ivOpen||0);
   if(x.set&&(x.set.t||0)>(RM.set.t||0)){ RM.set=Object.assign({},RM_SET_DEF,{ear:0,grand:0},x.set); rmFixSet(); }
   RM.upd=Math.max(RM.upd,x.upd||0);
 }
@@ -9093,11 +9150,11 @@ const rmClefOf=k=>{ const a=k.split('|'); return a[0]==='n'?a[1]:a[0]==='c'?a[4]
 const rmEarSet=id=>RM_SET[id].kind==='ear';
 const rmModeOf=s=>s.kind==='ear'?'ear':s.kind==='rhythm'?'rhythm':'read';
 function rmItems(mode){
-  mode=mode||RM.set.mode; const cl=RM.set.clefs, out=[];
+  mode=mode||RM.set.mode; if(mode==='today') return ['ear','read','rhythm'].flatMap(m=>rmItems(m)); const cl=RM.set.clefs, out=[];
   RM_SETS.forEach(s=>{ if(s.retired||RM.set.sets.indexOf(s.id)<0||rmModeOf(s)!==mode) return;
     if(RM_FOCUS&&mode==='read'&&RM_FOCUS.indexOf(s.id)<0) return;
     rmSetKeys(s.id).forEach(k=>{ if(s.kind==='theory'&&!RM.learn[k.split('|')[1]]&&!RM.p[k]) return;
-      if(s.kind==='ear'&&(s.how==='up'||s.how==='down')&&!RM.p[k]&&!RM.learn['iv|'+k.split('|')[2]+'|'+s.how]) return; const c=rmClefOf(k); if(!c||cl.indexOf(c)>=0) out.push(k); }); });
+      if(s.kind==='ear'&&!rmEarOk(s,k)) return; const c=rmClefOf(k); if(!c||cl.indexOf(c)>=0) out.push(k); }); });
   return out;
 }
 const rmDueCount=mode=>{ const now=Date.now(); return rmItems(mode).filter(k=>RM.p[k]&&RM.p[k].due<=now).length; };
@@ -9113,21 +9170,50 @@ function rhNextNew(items){
     for(let i=0;i<ks.length;i++){ if(RM.p[ks[i]]) continue; if(items.indexOf(ks[i])<0) break; if(i&&!(RM.p[ks[i-1]]&&RM.p[ks[i-1]].ok>0)) break; return ks[i]; } }
   return null;
 }
-// next card: reviews first (a missed one now and then), then today's new ones from the lowest level still to learn
-// (also while the only reviews left are cards just seen); with none of either, practice
-function rmPick(){
-  const items=rmItems(); if(!items.length) return null;
-  const now=Date.now(), recent=RM.hist.slice(-4).map(h=>h.k), rnd=x=>x[Math.floor(Math.random()*x.length)];
-  const due=items.filter(k=>RM.p[k]&&RM.p[k].due<=now&&recent.indexOf(k)<0), fresh=rmNewLeft()>0||RM_FOCUS&&RM.set.mode==='read'?items.filter(k=>!RM.p[k]):[];
-  const missed=due.filter(k=>!RM.p[k].b);
+// reviews a day, for each of reading, ear training and rhythm: past it, the rest wait for the next days, the least
+// known first; cards missed today come back anyway
+const RM_REVS=[20,30,50,1000], rmRevMax=()=>RM.set.revDay||30;
+const rmRevToday=mode=>{ const t0=startOfDay(Date.now()); return rmItems(mode).filter(k=>{ const p=RM.p[k]; return p&&(p.last||0)>=t0&&(p.f||0)<t0; }).length; };
+const rmRevLeft=mode=>Math.max(0,rmRevMax()-rmRevToday(mode));
+const rmModes=m=>m==='today'?['ear','read','rhythm']:[m];
+const rmDueCap=mode=>rmModes(mode).reduce((n,m)=>n+Math.min(rmDueCount(m),rmRevLeft(m)),0);
+const rmDueAll=mode=>rmModes(mode).reduce((n,m)=>n+rmDueCount(m),0);
+// next card: today's missed ones now and then, then reviews (least known and longest due first, up to the day's
+// number), then today's new ones, a set at a time in turn so every set turned on moves on; with none, practice
+function rmPickIn(m,practiceOk){
+  const items=rmItems(m); if(!items.length) return null;
+  const now=Date.now(), t0=startOfDay(now), recent=RM.hist.slice(-4).map(h=>h.k), rnd=x=>x[Math.floor(Math.random()*x.length)];
+  const due=items.filter(k=>RM.p[k]&&RM.p[k].due<=now&&recent.indexOf(k)<0);
+  const missed=due.filter(k=>!RM.p[k].b&&(RM.p[k].last||0)>=t0);
   if(missed.length&&Math.random()<.5) return {k:rnd(missed)};
-  if(due.length) return {k:rnd(due)};
-  if(fresh.length&&RM.set.mode==='rhythm'){ const nx=rhNextNew(items); if(nx) return {k:nx}; }
-  else if(fresh.length){ const lv=Math.min(...fresh.map(k=>rmLevel(RM_KEYSET.get(k)))); return {k:rnd(fresh.filter(k=>rmLevel(RM_KEYSET.get(k))===lv))}; }
-  // practice: anything, but in rhythm only the figures already met and the next one of each set, so a missed
-  // quarter note doesn't open the triplets and 32nds before their turn
-  const reach=RM.set.mode==='rhythm'?rhReach(items):items, pool=reach.filter(k=>recent.indexOf(k)<0);
+  if(rmRevLeft(m)>0&&due.length){ due.sort((a,b)=>(RM.p[a].b-RM.p[b].b)||(RM.p[a].due-RM.p[b].due)); return {k:due[0]}; }
+  if(missed.length) return {k:rnd(missed)};
+  const fresh=rmNewLeft(m)>0||RM_FOCUS&&m==='read'?items.filter(k=>!RM.p[k]):[];
+  if(fresh.length&&m==='rhythm'){ const nx=rhNextNew(items); if(nx) return {k:nx}; }
+  else if(fresh.length){
+    const bySet={}; fresh.forEach(k=>{ const id=RM_KEYSET.get(k); (bySet[id]||(bySet[id]=[])).push(k); });
+    const newToday=id=>rmSetKeys(id).filter(k=>RM.p[k]&&(RM.p[k].f||0)>=t0).length;
+    const ids=Object.keys(bySet).sort((a,b)=>(newToday(a)-newToday(b))||(rmLevel(a)-rmLevel(b)));
+    const ks=bySet[ids[0]], kind=RM_SET[ids[0]].kind;
+    // notes and chords at random within the set; the key, scale and theory cards in their order
+    return {k:kind==='note'||kind==='chord'||kind==='gnote'||kind==='gchord'?rnd(ks):ks[0]};
+  }
+  if(!practiceOk) return null;
+  // practice: anything, but in rhythm only the figures already met and the next one of each set
+  const reach=m==='rhythm'?rhReach(items):items, pool=reach.filter(k=>recent.indexOf(k)<0);
   return {k:rnd(pool.length?pool:reach),practice:true};
+}
+// Today: ear training, reading and rhythm mixed, about 45 : 40 : 15, from whichever has something to do
+const RM_MIX={ear:.45,read:.4,rhythm:.15};
+function rmPick(){
+  const m=RM.set.mode; if(m!=='today') return rmPickIn(m,true);
+  const t0=startOfDay(Date.now()), done={ear:0,read:0,rhythm:0};
+  RM.hist.forEach(h=>{ if(h.t>=t0){ const id=RM_KEYSET.get(h.k); if(id) done[rmModeOf(RM_SET[id])]++; } });
+  const order=Object.keys(RM_MIX).sort((a,b)=>done[a]/RM_MIX[a]-done[b]/RM_MIX[b]);
+  // ear training keeps its share with practice when nothing is due: the ear path counts practice too
+  for(const x of order){ const it=rmPickIn(x,x==='ear'); if(it) return it; }
+  for(const x of order){ const it=rmPickIn(x,true); if(it) return it; }
+  return null;
 }
 function rhReach(items){
   const out=[]; RM_SETS.forEach(s=>{ if(s.kind!=='rhythm'||RM.set.sets.indexOf(s.id)<0) return;
@@ -9145,6 +9231,7 @@ function rmGrade(ok,k,practice){
   k=k||RT.k; if(practice===undefined) practice=RT.practice; const now=Date.now(), had=RM.p[k];
   if(!practice) RM.p[k]=vApply(had,ok,now);
   RM.hist.push({k,ok:ok?1:0,t:now,prev:had?Object.assign({},had):null}); RM.hist=RM.hist.slice(-200);
+  if(k[0]==='e'){ rmAccAdd(k,ok); rmIvAdvance(); }
   const d=romeDay(now); (RM.days[d]||(RM.days[d]={}))[now]=ok?1:0; rmSave(); bump('read');
 }
 function rmFlip(t){
@@ -9419,8 +9506,8 @@ function rhCardHtml(c){
   return h+`</div>`;
 }
 function rmModeHtml(){
-  const m=RM.set.mode, n=mode=>rmDueCount(mode);
-  return `<div class="chips rmode" role="group" aria-label="What to train">${[['read','Reading',RM_ICON.note],['ear','Ear training',RM_ICON.ear],['rhythm','Rhythm',RM_ICON.rhythm]].map(([id,l,ic])=>`<button type="button" class="chip" data-rmmode="${id}" aria-pressed="${m===id}">${ic} ${l}${n(id)?` <span class="rdue" title="${n(id)} reviews due">${n(id)}</span>`:''}${rmNewLeft(id)&&rmItems(id).some(k=>!RM.p[k])?` <span class="rnewc" title="${rmNewLeft(id)} new cards left today">+${rmNewLeft(id)}</span>`:''}</button>`).join('')}</div>`;
+  const m=RM.set.mode, n=mode=>rmDueCap(mode);
+  return `<div class="chips rmode" role="group" aria-label="What to train">${[['today','Today','☀'],['read','Reading',RM_ICON.note],['ear','Ear training',RM_ICON.ear],['rhythm','Rhythm',RM_ICON.rhythm]].map(([id,l,ic])=>`<button type="button" class="chip" data-rmmode="${id}" aria-pressed="${m===id}">${ic} ${l}${n(id)?` <span class="rdue" title="${n(id)} reviews due">${n(id)}</span>`:''}${id!=='today'&&rmNewLeft(id)&&rmItems(id).some(k=>!RM.p[k])?` <span class="rnewc" title="${rmNewLeft(id)} new cards left today">+${rmNewLeft(id)}</span>`:''}</button>`).join('')}</div>`;
 }
 /* ---------- scale formula cards: the formula as a grid of degrees, or a question from a root ---------- */
 // focus: Read music shows only some sets (the guitar's Scale formulas opens it on its four), new cards past the daily number
@@ -9457,7 +9544,10 @@ function rmFormCheck(){ if(!RT||RT.phase!=='ask') return; const c=rmCard(RT.k); 
 function rmTrainHtml(){
   const goal=rmGoal(), n=rmToday(); let h=rmTabsHtml()+rmModeHtml()+rmFocusHtml();
   h+=`<div class="vgoal"><div class="vbar"><i style="width:${Math.min(100,Math.round(n/goal*100))}%"></i></div><div class="vgl"><span>Daily goal</span><span class="mono">${n} / ${goal}</span></div></div>`;
-  h+=queueHtml(rmDueCount(),rmNewLeft(),rmNewMax());
+  { const m=RM.set.mode, all=rmDueAll(m), cap=rmDueCap(m), nl=rmModes(m).reduce((a,x)=>a+(rmItems(x).some(k=>!RM.p[k])?rmNewLeft(x):0),0);
+    h+=`<div class="queue"><span><b class="mono">${cap}</b> ${cap===1?'review':'reviews'} today${all>cap?` <small>(${all-cap} more wait for the next days)</small>`:''}</span><span><b class="mono">${nl}</b> new left today</span></div>`;
+    if(m==='today') h+=`<div class="hint">Today mixes ear training, reading and rhythm, about half of it ear: one session for the day. The other tabs train one thing at a time.</div>`;
+    if(m==='ear'||m==='today') h+=rmEarPathHtml(); }
   if(RM_CELEBRATE||n>=goal&&RM_CONT!==romeDay()&&!(RT&&RT.phase==='shown')) return h+rmGoalHtml();
   if(!RT) return h+(RM.set.mode==='ear'&&RM.set.sets.some(x=>x==='e1'||x==='e2')?`<div class="hint">The interval cards come in once each interval is learned: start with Intervals one by one.</div><div class="rplay"><button type="button" class="btn primary" data-rmivs>${RM_ICON.ear} Intervals one by one</button></div>`:`<div class="hint">Nothing to practise: turn on at least one set of ${RM.set.mode==='ear'?'ear training cards':'cards'} in the Cards tab${RM.set.mode==='ear'?'':', and one clef in Settings'}.</div>`);
   const c=rmCard(RT.k), shown=RT.phase==='shown', set=RM_SET[c.set];
@@ -9491,14 +9581,14 @@ function rmTrainHtml(){
   }else if(c.kind==='theory'||c.kind==='key'){
     const L=RM_LESSON[c.lesson];
     h+=`<div class="wcard vcard rcard rtcard"><div class="rset">${RM_ICON.book} ${c.kind==='key'?esc(set.name):'Theory · lesson '+L.n}</div>`+rmQuizHtml(c,RT.order,shown?RT.pick:null)
-      +(shown?rmWhyHtml(c,RT.pick)+`<div class="rplay"><button type="button" class="btn quiet sm" data-rmlesson="${L.id}">Read the lesson: ${esc(L.title)}</button></div><button type="button" class="btn primary" data-rmact="next">Next</button>`:'')+`</div>`;
+      +(shown?rmWhyHtml(c,RT.pick)+(L?`<div class="rplay"><button type="button" class="btn quiet sm" data-rmlesson="${L.id}">Read the lesson: ${esc(L.title)}</button></div>`:'')+`<button type="button" class="btn primary" data-rmact="next">Next</button>`:'')+`</div>`;
   }else{
     h+=`<div class="wcard vcard vtap rcard" role="button" tabindex="0" data-rmtap aria-label="${shown?'Next card':'Show the answer'}"><div class="rset">${esc(set.name)}</div>${rmStaff(c)}`
       +(shown?rmAnswerHtml(c):`<div class="hint">Name the chord and its inversion, then tap to see it</div>`)+rmPlayHtml(c)
       +(shown?`<div class="vcstars" title="How well you know this card">${vStarsHtml(RM.p[RT.k]?RM.p[RT.k].b:0)}</div><div class="vjudge"><button type="button" class="vno" data-rmact="missed" aria-label="I didn’t know it" title="I didn’t know it">${V_ICON.down}</button><button type="button" class="vyes" data-rmact="knew" aria-label="I knew it" title="I knew it">${V_ICON.up}</button></div>`:'')+`</div>`;
   }
-  if(RT.practice) h+=`<div class="hint">${rmNewMax()&&rmItems().some(k=>!RM.p[k])?`Today’s reviews are done and so are the ${rmNewMax()} new cards`:'Nothing due right now'}, so this is practice: it doesn’t change your review schedule.</div>`;
-  if(c.kind==='key') return h+`<div class="hint">${c.fixed?'Tap the key.':'Tap the chord, or press its number on a keyboard.'} After the answer the chord shows on the staff, in its key signature, to play. It comes back after 1, 3, 7, 30 and 90 days.</div>`;
+  if(RT.practice) h+=`<div class="hint">${rmDueAll(RM.set.mode)>rmDueCap(RM.set.mode)?'Today’s reviews are done (the rest wait for the next days)':rmNewMax()&&rmItems().some(k=>!RM.p[k])?`Today’s reviews are done and so are the ${rmNewMax()} new cards`:'Nothing due right now'}, so this is practice: it doesn’t change your review schedule${RM_SET[RM_KEYSET.get(RT.k)].kind==='ear'?', but it counts for the ear path':''}.</div>`;
+  if(c.kind==='key') return h+`<div class="hint">${c.fixed?'Tap the key.':'Tap the answer, or press its number on a keyboard.'}${RT.k[0]==='y'?(RT.k[2]==='a'?'':' After the answer the key shows on the staff, to play.'):' After the answer the chord shows on the staff, in its key signature, to play.'} It comes back after 1, 3, 7, 30 and 90 days.</div>`;
   if(c.kind==='theory') return h+`<div class="hint">A question from the lessons you have done. Answer with the buttons, or the number keys 1–4; Enter goes on. It comes back after 1, 3, 7, 30 and 90 days, like the other cards.</div>`;
   h+=`<div class="hint">${c.kind==='note'?'Tap the note’s name, or press its letter on a keyboard. A wrong note shows up next to the right one, in red, and you hear both.'
     :c.kind==='ear'?'Every card is played from a new note each time. Answer with the buttons, or the number keys 1–9 and 0; Space plays it again. A wrong answer lets you hear yours next to the right one.'
@@ -9536,7 +9626,7 @@ function rmSetsHtml(){
   h+=`<h3 class="rsethead">${RM_ICON.note} Reading</h3><div class="rsets">${RM_SETS.filter(s=>!s.retired&&(s.kind==='note'||s.kind==='chord')).map(rmSetRow).join('')}</div><h3 class="rsethead">${RM_ICON.note} Grand staff</h3><div class="hint">Both staves together, as in piano music: notes on either staff, and chords with the bass in the left hand and the rest in the right. The inversion is read from the bass alone.</div><div class="rsets">${RM_SETS.filter(s=>s.kind==='gnote'||s.kind==='gchord').map(rmSetRow).join('')}</div>`;
   h+=`<h3 class="rsethead">${RM_ICON.rhythm} Rhythm</h3><div class="rsets">${RM_SETS.filter(s=>s.kind==='rhythm').map(rmSetRow).join('')}</div>`;
   h+=`<h3 class="rsethead">${RM_ICON.ear} Ear training</h3><div class="rsets">${RM_SETS.filter(s=>s.kind==='ear').map(rmSetRow).join('')}</div>`;
-  h+=`<h3 class="rsethead">${RM_ICON.book} Theory</h3><div class="rsets">${RM_SETS.filter(s=>s.kind==='theory'||s.kind==='key'||s.kind==='scale').map(rmSetRow).join('')}</div><div class="hint">The check questions of the lessons in Learn come into training once a lesson is checked; the key cards are trained with the reading cards.</div>`;
+  h+=`<h3 class="rsethead">${RM_ICON.book} Theory</h3><div class="rsets">${RM_SETS.filter(s=>!s.retired&&(s.kind==='theory'||s.kind==='key'||s.kind==='scale')).map(rmSetRow).join('')}</div><div class="hint">The check questions of the lessons in Learn come into training once a lesson is checked; the key cards are trained with the reading cards.</div>`;
   return h;
 }
 function rmHistHtml(){
@@ -9558,7 +9648,7 @@ function rmCardViewHtml(){
       +`<div class="rsym">${esc(c.title)}</div><div class="rdet">${esc(nm)}: ${esc(x.deg.join(' '))}${rsSpellable(x)?` · from C: ${esc(rsNotes(x,'C').join(' '))}`:''}</div><div class="hint">${esc(FORM_NOTE[c.scale]||'')}</div>`
       +`<div class="vprog">${vStarsHtml(st?st.b:0)}<span class="hint">${st?`Practised ${st.n} ${st.n===1?'time':'times'}, right ${st.ok} · ${nextReviewText(st)}`:'Not practised yet'}</span></div></div>`; }
   if(c.kind==='theory'||c.kind==='key') return `<div class="vhead"><button type="button" class="btn quiet sm" data-rmact="back">‹ Back</button></div><div class="wcard vcard rcard rtcard"><div class="rset">${RM_ICON.book} ${c.kind==='key'?esc(RM_SET[c.set].name):'Theory · lesson '+RM_LESSON[c.lesson].n}</div>`
-    +rmQuizHtml(c,c.opts.map((_,i)=>i),c.ans)+rmWhyHtml(c,c.ans)+`<div class="rplay"><button type="button" class="btn quiet sm" data-rmlesson="${c.lesson}">Read the lesson: ${esc(RM_LESSON[c.lesson].title)}</button></div>`
+    +rmQuizHtml(c,c.opts.map((_,i)=>i),c.ans)+rmWhyHtml(c,c.ans)+`${c.lesson?`<div class="rplay"><button type="button" class="btn quiet sm" data-rmlesson="${c.lesson}">Read the lesson: ${esc(RM_LESSON[c.lesson].title)}</button></div>`:''}`
     +`<div class="vprog">${vStarsHtml(st?st.b:0)}<span class="hint">${st?`Practised ${st.n} ${st.n===1?'time':'times'}, right ${st.ok} · ${nextReviewText(st)}`:'Not practised yet'}</span></div></div>`;
   return `<div class="vhead"><button type="button" class="btn quiet sm" data-rmact="back">‹ Back</button></div><div class="wcard vcard rcard"><div class="rset">${esc(RM_SET[c.set].name)}</div>`
     +(ex?rmEarStaff(ex,'The notes')+rmAnswerHtml(c,ex):rmStaff(c)+rmAnswerHtml(c))+rmPlayHtml(c,ex)
@@ -9603,6 +9693,48 @@ function rmSongsHtml(){
   return h+'</div>';
 }
 /* ---------- intervals one by one: listen, compare, check, then the interval comes in training ---------- */
+/* ---------- the ear path: a few intervals at a time; the next opens once those are at 90% ---------- */
+// a step (an interval, going up or down) is open while its place in the order is below RM.ivOpen; it comes in
+// training once learned in Intervals one by one. Every open step learned, with 9 of its last 10 answers right,
+// opens the next. Intervals together follow going down; triads by ear, major and minor once the minor 3rd is in
+const RM_IV_START=3;
+const rmIvStep=(id,dir)=>RM_IV_STEPS.findIndex(x=>x.id===id&&x.dir===dir);
+const rmIvOpenN=()=>Math.max(RM_IV_START,RM.ivOpen||0);
+const rmIvOpen=(id,dir)=>rmIvStep(id,dir)<rmIvOpenN();
+const rmIvIn=(id,dir)=>rmIvOpen(id,dir)&&rmIvLearned(id,dir);
+const rmIvCard=(id,dir)=>'e|'+(dir==='up'?'e1':'e2')+'|'+id;
+const rmAccOf=k=>((RM.acc||{})[k]||{}).w||'';
+const rmAccScore=k=>{ const w=rmAccOf(k).slice(-10); return {n:w.length,ok:[...w].filter(x=>x==='1').length}; };
+const rmIvMastered=(id,dir)=>{ const a=rmAccScore(rmIvCard(id,dir)); return a.n>=10&&a.ok>=9; };
+// whether an ear card may come in training now
+function rmEarOk(s,k){
+  const id=k.split('|')[2];
+  if(s.how==='up'||s.how==='down') return rmIvIn(id,s.how);
+  if(s.how==='together') return rmIvIn(id,'down');
+  if(s.id==='e4') return id==='maj'||id==='min'?rmIvIn('m3','up'):rmIvIn('TT','up');
+  return true;
+}
+function rmAccAdd(k,ok){
+  const a=RM.acc||(RM.acc={}), x=a[k]||{w:''}; a[k]={w:(x.w+(ok?'1':'0')).slice(-20),t:Date.now()};
+}
+// after an ear answer: open the next step if every open one is learned and at 90%
+function rmIvAdvance(){
+  let n=rmIvOpenN(), opened=null;
+  while(n<RM_IV_STEPS.length&&RM_IV_STEPS.slice(0,n).every(x=>rmIvLearned(x.id,x.dir)&&rmIvMastered(x.id,x.dir))){ opened=RM_IV_STEPS[n]; n++; }
+  if(opened){ RM.ivOpen=n; RM_IVNEW=opened; }
+}
+let RM_IVNEW=null;
+// the path on the ear training page: each open step with its last ten answers, and what opens next
+function rmEarPathHtml(){
+  const n=rmIvOpenN(), open=RM_IV_STEPS.slice(0,n), nx=RM_IV_STEPS[n];
+  const row=x=>{ const a=rmAccScore(rmIvCard(x.id,x.dir)), l=rmIvLearned(x.id,x.dir), m=l&&a.n>=10&&a.ok>=9;
+    return `<button type="button" class="rpstep${m?' ok':l?'':' todo'}" data-rmiv="${x.id}|${x.dir}" title="${esc(RM_IVI[x.id].name)} ${x.dir==='up'?'going up':'going down'}"><b>${x.id}${x.dir==='up'?'↑':'↓'}</b><small>${l?`${a.ok}/${Math.min(10,a.n)}`:'learn'}</small></button>`; };
+  let h=`<div class="rpath"><div class="rpathhead"><b>Ear path</b> · ${n} of ${RM_IV_STEPS.length} steps open</div><div class="rpsteps">${open.map(row).join('')}</div>`;
+  if(RM_IVNEW) h+=`<div class="rwhy ok"><b>New:</b> the ${esc(RM_IVI[RM_IVNEW.id].name)} ${RM_IVNEW.dir==='up'?'going up':'going down'} is open. ${rmIvLearned(RM_IVNEW.id,RM_IVNEW.dir)?'You learned it before, so it is back in training.':'<button type="button" class="vglink" data-rmiv="'+RM_IVNEW.id+'|'+RM_IVNEW.dir+'">Learn it</button> to bring it in.'}</div>`;
+  else if(nx) h+=`<div class="hint">${open.some(x=>!rmIvLearned(x.id,x.dir))?'Learn the open steps first (tap one). ':''}Next: the ${esc(RM_IVI[nx.id].name)} ${nx.dir==='up'?'going up':'going down'}, once every open step has 9 of its last 10 answers right. The numbers count training and practice alike.</div>`;
+  return h+'</div>';
+}
+
 // the order: the clearest and most different first, the hardest to tell apart last; all going up, then all going down
 const RM_IV_ORDER=['P8','P5','P4','M3','m3','M2','m2','M6','m6','M7','m7','TT'];
 const RM_IV_STEPS=['up','down'].flatMap(dir=>RM_IV_ORDER.map(id=>({id,dir})));
@@ -9676,8 +9808,8 @@ function rmIvsHtml(){
   const done=RM_IV_STEPS.filter(x=>rmIvLearned(x.id,x.dir)).length, next=RM_IV_STEPS.find(x=>!rmIvLearned(x.id,x.dir));
   let h=`<div class="vhead"><button type="button" class="btn quiet sm" data-rmact="back">‹ Back</button></div><div class="hint">One interval at a time, first going up, then going down: listen to it from several notes, with the start of a tune that opens on it, compare it with its neighbours, then check yourself with six questions. Five right and it starts coming in training. Intervals you have already practised in training stay there either way. ${done} of ${RM_IV_STEPS.length} learned.</div>`;
   ['up','down'].forEach(dir=>{ h+=`<h3 class="rsethead">${dir==='up'?'Going up':'Going down'}</h3><div class="rlessons">`;
-    RM_IV_ORDER.forEach((id,i)=>{ const iv=RM_IVI[id], ok=rmIvLearned(id,dir), nx=next&&next.id===id&&next.dir===dir;
-      h+=`<button type="button" class="rlrow${ok?' done':''}${nx?' next':''}" data-rmiv="${id}|${dir}"><span class="rlnum">${ok?V_TICK:i+1}</span><span class="rsettext"><b>${esc(iv.name[0].toUpperCase()+iv.name.slice(1))}</b><small>${iv.s} ${iv.s===1?'semitone':'semitones'} · ${esc(rmIvDirName(dir))}</small>${nx?'<small class="mono">Next to learn</small>':''}</span></button>`; });
+    RM_IV_ORDER.forEach((id,i)=>{ const iv=RM_IVI[id], ok=rmIvLearned(id,dir), open=rmIvOpen(id,dir), nx=open&&!ok&&RM_IV_STEPS.slice(0,rmIvStep(id,dir)).every(x=>rmIvLearned(x.id,x.dir));
+      h+=`<button type="button" class="rlrow${ok?' done':''}${nx?' next':''}${open?'':' locked'}" data-rmiv="${id}|${dir}"><span class="rlnum">${ok&&open?V_TICK:open?i+1:'🔒'}</span><span class="rsettext"><b>${esc(iv.name[0].toUpperCase()+iv.name.slice(1))}</b><small>${iv.s} ${iv.s===1?'semitone':'semitones'} · ${esc(rmIvDirName(dir))}</small>${nx?'<small class="mono">Next to learn</small>':''}${!open?`<small>${ok?'Learned; back in training once the steps before it are at 90%':'Opens once the steps before it are at 90%'}</small>`:''}</span></button>`; });
     h+='</div>'; });
   return h;
 }
@@ -9706,7 +9838,7 @@ function rmIvHtml(){
   h+=`<h3 class="rcheck">Next to its neighbours</h3><div class="rplay">${near.concat([iv]).sort((a,b)=>a.s-b.s).map(x=>`<button type="button" class="btn${x===iv?' primary':''}" data-rmivn="${x.id}">▶ ${esc(x.name)}</button>`).join('')}</div><div class="hint">One semitone apart: hear what changes.</div>`;
   h+=`<h3 class="rcheck">Check yourself</h3>`;
   const q=RMV.q;
-  if(!q) h+=`<div class="hint">Six intervals ${esc(rmIvDirName(dir))}, from different notes: is it this one, or one of its neighbours${RM_IV_ORDER.some(x=>x!==id&&rmIvLearned(x,dir))?' or one you have learned':''}? Five right and it comes in training.</div><div class="rplay"><button type="button" class="btn primary" data-rmivq="start">Start the check</button></div>`;
+  if(!q) h+=`<div class="hint">Six intervals ${esc(rmIvDirName(dir))}, from different notes: is it this one, or one of its neighbours${RM_IV_ORDER.some(x=>x!==id&&rmIvLearned(x,dir))?' or one you have learned':''}? Five right and it comes in training${rmIvOpen(id,dir)?'':' as soon as the steps before it are at 90%'}.</div><div class="rplay"><button type="button" class="btn primary" data-rmivq="start">Start the check</button></div>`;
   else if(q.i<q.list.length){ const cur=q.list[q.i], pk=q.picks[q.i];
     h+=`<div class="rqq"><span class="rqn">${q.i+1}</span><span>Which interval is it?</span></div><div class="rplay"><button type="button" class="btn" data-rmivq="again">▶ Again</button></div>`
       +`<div class="rqopts rqgrid" role="group" aria-label="Answers">${q.opts.map(o=>`<button type="button" class="ropt rqopt${pk!=null?(o===cur.ans?' good':o===pk?' bad':''):''}" data-rmivqa="${o}" ${pk!=null?'disabled':''}>${esc(RM_IVI[o].name)}</button>`).join('')}</div>`
@@ -9781,7 +9913,8 @@ function rmSettingsHtml(){
   return `<div class="field"><span class="fl">Clefs</span><div class="chips">${chip('rmclef','t',s.clefs.indexOf('t')>=0,'Treble')}${chip('rmclef','b',s.clefs.indexOf('b')>=0,'Bass')}</div><div class="hint">For the reading cards: chords come on both clefs, the note sets have one each.</div></div>`
     +`<div class="field"><span class="fl">Sound</span><div class="chips">${RM_SOUNDS.map(([id,l])=>chip('rmsound',id,s.sound===id,l)).join('')}<button type="button" class="btn sm" data-rmtest aria-label="Listen to this sound">${V_ICON.say}</button></div><div class="hint">The piano is the Salamander Grand Piano, a Yamaha grand recorded note by note by Alexander Holm (CC-BY 3.0); it downloads once, about 1.4 MB.</div></div>`
     +`<div class="field"><span class="fl">When a chord’s answer shows, play</span><select data-rmautosel aria-label="When a chord’s answer shows, play">${RM_AUTO.map(([v,l])=>`<option value="${v}" ${s.auto===v?'selected':''}>${l}</option>`).join('')}</select><div class="hint">The buttons on each card play the chord or the arpeggio at any time; the notes light up on the staff as they sound.</div></div>`
-    +`<div class="field"><span class="fl">New cards a day</span><div class="chips">${RM_NEWS.map(n=>chip('rmnew',n,rmNewMax()===n,n)).join('')}</div><div class="hint">For reading and for ear training each. Reviews always come first; the new cards arrive once they are done. 0: reviews only.</div></div>`
+    +`<div class="field"><span class="fl">New cards a day</span><div class="chips">${RM_NEWS.map(n=>chip('rmnew',n,rmNewMax()===n,n)).join('')}</div><div class="hint">For reading, ear training and rhythm each, a set at a time in turn. 0: reviews only.</div></div>`
+    +`<div class="field"><span class="fl">Reviews a day</span><div class="chips">${RM_REVS.map(n=>chip('rmrev',n,rmRevMax()===n,n>=1000?'All':n)).join('')}</div><div class="hint">For each of reading, ear training and rhythm. Past it, the rest wait for the next days, the least known first, and the new cards come in. Cards missed today always come back. A card remembered after a long gap moves further on, so a backlog shrinks.</div></div>`
     +`<div class="field"><span class="fl">Daily goal: cards a day</span><div class="chips">${[10,20,30,50].map(n=>`<button type="button" class="chip mono" data-rmgoal="${n}" aria-pressed="${goal===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="300" inputmode="numeric" data-rmgoalin value="${[10,20,30,50].indexOf(goal)<0?goal:''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">Reading and ear training cards both count.</div></div>`;
 }
 function rmStatsHtml(){
@@ -9884,7 +10017,8 @@ $('rmbody').addEventListener('change',e=>{
 });
 $('rmsettings').addEventListener('click',e=>{
   if(e.target.closest('[data-rmtest]')){ rmPlay(rmCard('c|0|maj|0|t').ps,'arp'); return; }
-  const t=e.target.closest('[data-rmclef],[data-rmsound],[data-rmauto],[data-rmgoal],[data-rmnew]'); if(!t) return; const s=RM.set;
+  const t=e.target.closest('[data-rmclef],[data-rmsound],[data-rmauto],[data-rmgoal],[data-rmnew],[data-rmrev]'); if(!t) return; const s=RM.set;
+  if(t.dataset.rmrev!=null){ s.revDay=+t.dataset.rmrev; s.t=Date.now(); rmSave(); if(RT&&RT.phase==='ask') rmNew(); renderRead(); return; }
   if(t.dataset.rmnew!=null){ s.newDay=+t.dataset.rmnew; s.t=Date.now(); rmSave(); if(RT&&RT.phase==='ask'&&!RM.p[RT.k]&&!rmNewLeft()) rmNew(); renderRead(); return; }
   if(t.dataset.rmclef){ const c=t.dataset.rmclef, i=s.clefs.indexOf(c); if(i>=0&&s.clefs.length>1) s.clefs=s.clefs.filter(x=>x!==c); else if(i<0) s.clefs=s.clefs.concat(c); if(RT&&RT.phase==='ask'&&rmItems().indexOf(RT.k)<0) RT=null; }
   else if(t.dataset.rmsound){ s.sound=t.dataset.rmsound; rmPlay(rmCard('c|0|maj|0|t').ps,'block'); }
