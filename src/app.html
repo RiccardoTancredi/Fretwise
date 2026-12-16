@@ -8885,9 +8885,9 @@ const RM_SETS=[
   // the check questions of the lessons: a lesson’s questions come into training once it has been checked
   {id:'th',kind:'theory',name:'Theory questions',sub:'The check questions of the lessons you have done'},
   // keys: the chords of the twelve major keys, and the key of a V7 or a half-diminished chord
-  // retired: a card per degree and key asked the same thing 168 times; the key as a whole replaces them
-  {id:'k1',kind:'key',retired:true,name:'Chords of a key',sub:'Which triad or seventh chord is on each degree, in all twelve major keys'},
-  {id:'k2',kind:'key',retired:true,name:'Find the key',sub:'Which major key a V7 or a half-diminished chord belongs to'},
+  // a card per degree and key: still there, but off unless turned on; the key as a whole (m1 to m3) comes first
+  {id:'k1',kind:'key',name:'Chords of a key, degree by degree',sub:'Which triad or seventh chord is on each degree, in all twelve major keys (168 cards)'},
+  {id:'k2',kind:'key',name:'Find the key',sub:'Which major key a V7 or a half-diminished chord belongs to'},
   {id:'m1',kind:'key',name:'Major scales, spelled',sub:'All seven notes of each major scale, with its sharps or flats'},
   {id:'m2',kind:'key',name:'Key signatures',sub:'From the signature to the key, and from the key to its sharps or flats'},
   {id:'m3',kind:'key',name:'The chords of a key',sub:'The seven seventh chords of each major key, in one row'}
@@ -9109,7 +9109,8 @@ let RMV=null, RT=null, rmTimer=null, RM_CONT='', RM_CELEBRATE=false;
 // and, once, the grand staff's notes and triads; the retired chord levels go
 function rmFixSet(){ const s=RM.set; if(!s.ear){ s.sets=s.sets.concat(['e1','e4'].filter(x=>s.sets.indexOf(x)<0)); s.ear=1; }
   if(!s.grand){ s.sets=s.sets.concat(['g1','g2','r1'].filter(x=>s.sets.indexOf(x)<0)); s.grand=1; }
-  if(!s.keys2){ if(s.sets.some(x=>x==='k1'||x==='k2')) s.sets=s.sets.concat(['m1','m2','m3'].filter(x=>s.sets.indexOf(x)<0)); s.keys2=1; }
+  // once: the old key cards are turned off and the new ones on, for whoever had them; turning them back on stays
+  if(!s.keys2){ if(s.sets.some(x=>x==='k1'||x==='k2')) s.sets=s.sets.filter(x=>x!=='k1'&&x!=='k2').concat(['m1','m2','m3'].filter(x=>s.sets.indexOf(x)<0)); s.keys2=1; }
   s.sets=s.sets.filter(x=>RM_SET[x]&&!RM_SET[x].retired); }
 function rmLoad(){
   try{ const x=JSON.parse(LOCAL.getItem(RM_KEY)||'null'); if(x&&x.p) RM=Object.assign(RM,x); }catch(e){}
