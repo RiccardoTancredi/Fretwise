@@ -4087,9 +4087,25 @@ const sesMap=w=>w&&w.mix?new Map(LANGS.flatMap(l=>[...byId(l.id)])):byId(w?w.lan
 const sesLang=(w,id)=>w&&w.mix?w.langOf[id]:w.lang;
 // what is left today in a deck: reviews due and new cards still to come
 const queueHtml=(due,left,max)=>`<div class="queue"><span><b class="mono">${due}</b> ${due===1?'review':'reviews'} due</span><span><b class="mono">${left}</b> of ${max} new left today</span></div>`;
+// --- the day's plan ---
+// one number a day, the same in every section with reviews: reviews come first, the least known first, and new
+// cards take a share of the day that shrinks as the backlog grows (a third when caught up, a tenth when far behind),
+// so the day stays the same size and a backlog melts instead of piling up. backlog: what was due at the start of
+// the day (due now plus reviewed today); fresh: how many new cards there are to take
+function dayPlan(B,backlog,fresh){
+  B=Math.max(1,B); const share=backlog<=B/2?1/3:backlog<=B?1/4:backlog<=2*B?1/8:1/10;
+  const nw=Math.min(fresh==null?Infinity:fresh,Math.max(1,Math.round(B*share)));
+  return {nw,rev:Math.max(0,B-nw)};
+}
+const dayPlanHint=what=>`Reviews first, the least known first; new ${what} take a share that shrinks while reviews pile up (a third of the day when you are caught up, a tenth when far behind) and grows again as they clear. Past the number, the rest wait for the next days; anything missed today comes back anyway.`;
 const startOfDay=t=>{ const d=new Date(t); d.setHours(0,0,0,0); return d.getTime(); };
 const learnedToday=lang=>{ const t0=startOfDay(Date.now()); return Object.values(WP.p[lang]||{}).filter(v=>(v.learned||0)>=t0).length; };
-const newLeft=lang=>Math.max(0,goalFor('words')-learnedToday(lang));
+// the day's words: reviews first, then new ones, from the one number
+const wRevToday=lang=>{ const t0=startOfDay(Date.now()); return Object.values(WP.p[lang]||{}).filter(v=>(v.last||0)>=t0&&(v.learned||0)<t0).length; };
+const wDueNow=lang=>{ const now=Date.now(), have=byId(lang); return Object.entries(WP.p[lang]||{}).filter(([id,v])=>v.due<=now&&have.has(id)&&have.get(id).d).length; };
+function wPlan(lang){ const fresh=usable(lang).filter(r=>!(WP.p[lang]||{})[r.id]).length+learnedToday(lang); return dayPlan(goalFor('words'),wDueNow(lang)+wRevToday(lang),fresh); }
+const newLeft=lang=>Math.max(0,wPlan(lang).nw-learnedToday(lang));
+const wRevLeft=lang=>Math.max(0,wPlan(lang).rev-wRevToday(lang));
 function langStats(lang){
   const rows=usable(lang), p=WP.p[lang]||{}, now=Date.now(), ids=new Set(rows.map(r=>r.id));
   let learning=0, due=0, mastered=0;
@@ -4112,7 +4128,7 @@ function startLearn(){
   else if(WS.order==='old') fresh.sort((a,b)=>a.date.localeCompare(b.date));
   else shuffle(fresh);
   const left=newLeft(lang);
-  if(!left){ wFeedback('info',`That’s your ${goalFor('words')} new words for today. Review or practise, or come back tomorrow.`); return; }
+  if(!left){ wFeedback('info',`That’s today’s new words. Review or practise, or come back tomorrow.`); return; }
   const ids=fresh.slice(0,left).map(r=>r.id);
   if(!ids.length){ wFeedback('info','You have started every word in this dictionary. Review them, or add new words in Notion.'); return; }
   WSN={mode:'learn',day:romeDay(),lang,ids,phase:'study',i:0,mistakes:0,matched:new Set(),selL:null,selR:null,results:{}};
@@ -4120,7 +4136,9 @@ function startLearn(){
 }
 function startReview(){
   const lang=WS.lang, p=WP.p[lang], now=Date.now(), have=byId(lang);
-  const ids=Object.entries(p).filter(([id,v])=>v.due<=now&&have.has(id)&&have.get(id).d).sort((a,b)=>a[1].due-b[1].due).map(([id])=>id).slice(0,WS.revN||Infinity);
+  // the least known first, the longest due first; up to what is left of the day's reviews (all of them once that is used up and you ask again)
+  const due=Object.entries(p).filter(([id,v])=>v.due<=now&&have.has(id)&&have.get(id).d).sort((a,b)=>((a[1].b||0)-(b[1].b||0))||(a[1].due-b[1].due)).map(([id])=>id);
+  const ids=due.slice(0,wRevLeft(lang)||Math.min(due.length,goalFor('words')));
   if(!ids.length){ wFeedback('info','Nothing is due right now. Learn some new words, or practise.'); return; }
   WSN={mode:'review',day:romeDay(),lang,ids,phase:'quiz',queue:shuffle(ids.slice()),qi:0,mistakes:0,results:{},requeued:new Set()};
   nextQuizQ(); wFeedback('',''); renderWords();
@@ -7340,7 +7358,10 @@ const V_ABOUT={
 const V_KEY='fretwise.verbs';
 const V_SET_DEF={tenses:['pres','pret','impf','cond','fut','spres'],vos:true,goal:20,t:0};
 // new forms a day in each language (0: reviews only), counted from when each form was first seen
-const vNewMax=()=>VB.set.newDay==null?10:VB.set.newDay;
+const vRevToday=()=>{ const t0=startOfDay(Date.now()); return vItems().filter(k=>{ const p=VB.p[k]; return p&&(p.last||0)>=t0&&(p.f||0)<t0; }).length; };
+function vPlan(){ const items=vItems(); return dayPlan(vGoal(),vDueCount()+vRevToday(),items.filter(k=>!VB.p[k]).length+vNewToday()); }
+const vNewMax=()=>vPlan().nw;
+const vRevLeft=()=>Math.max(0,vPlan().rev-vRevToday());
 const vNewToday=()=>{ const t0=startOfDay(Date.now()); return vItems().filter(k=>VB.p[k]&&(VB.p[k].f||0)>=t0).length; };
 const vNewLeft=()=>Math.max(0,vNewMax()-vNewToday());
 let VB={p:{},off:{},foff:{},hist:[],days:{},set:Object.assign({},V_SET_DEF),upd:0}, verbsDoc=null, vWriting=false, vAgain=false;
@@ -7406,10 +7427,11 @@ function vPick(){
   const items=vItems(); if(!items.length) return null;
   const now=Date.now(), recent=VB.hist.slice(-4).map(h=>h.k), rnd=x=>x[Math.floor(Math.random()*x.length)];
   const due=items.filter(k=>VB.p[k]&&VB.p[k].due<=now&&recent.indexOf(k)<0), fresh=vNewLeft()>0?items.filter(k=>!VB.p[k]):[];
-  const missed=due.filter(k=>!VB.p[k].b);
-  // reviews first; today's new forms once they are done (or only cards just seen are left)
+  const t0=startOfDay(now), missed=due.filter(k=>!VB.p[k].b&&(VB.p[k].last||0)>=t0);
+  // today's missed ones now and then; reviews up to the day's share, the least known first; then today's new forms
   if(missed.length&&Math.random()<.5) return {k:rnd(missed)};
-  if(due.length) return {k:rnd(due)};
+  if(vRevLeft()>0&&due.length){ due.sort((a,b)=>(VB.p[a].b-VB.p[b].b)||(VB.p[a].due-VB.p[b].due)); return {k:due[0]}; }
+  if(missed.length) return {k:rnd(missed)};
   if(fresh.length) return {k:rnd(fresh)};
   const pool=items.filter(k=>recent.indexOf(k)<0); return {k:rnd(pool.length?pool:items),practice:true};
 }
@@ -7550,7 +7572,7 @@ function vTabsHtml(){
 function vTrainHtml(){
   const goal=vGoal(), n=vToday(); let h=vTabsHtml();
   h+=`<div class="vgoal"><div class="vbar"><i style="width:${Math.min(100,Math.round(n/goal*100))}%"></i></div><div class="vgl"><span>Daily goal</span><span class="mono">${n} / ${goal}</span></div></div>`;
-  h+=queueHtml(vDueCount(),vNewLeft(),vNewMax());
+  { const all=vDueCount(), cap=Math.min(all,vRevLeft()); h+=`<div class="queue"><span><b class="mono">${cap}</b> ${cap===1?'review':'reviews'} today${all>cap?` <small>(${all-cap} more wait for the next days)</small>`:''}</span><span><b class="mono">${vItems().some(k=>!VB.p[k])?vNewLeft():0}</b> new left today</span></div>`; }
   if(VBV.celebrate||n>=goal&&V_CONT[VL]!==romeDay()&&!(VT&&VT.phase==='shown')) return h+vGoalHtml(!!VBV.celebrate);
   if(!VT) return h+`<div class="hint">Nothing to practise: turn on at least one verb and one tense (Verbs tab and Settings).</div>`;
   const {v,tid,p}=vParse(VT.k), t=V_T[tid], shown=VT.phase==='shown';
@@ -8142,8 +8164,7 @@ function vSettingsHtml(){
   const vs=vCanSay()?vRankedVoices():[];
   if(vs.length){ const want=(s.voice||{})[VL]||'', auto=vs[0];
     h+=`<div class="field"><span class="fl">Voice</span><div class="vvoice"><select data-vbvoice aria-label="Voice for ${esc(V_L.en)}"><option value="">Best available: ${esc(auto.name)}</option>${vs.map(x=>`<option value="${esc(x.name)}" ${x.name===want?'selected':''}>${esc(x.name)} · ${esc(x.lang)}</option>`).join('')}</select><button type="button" class="btn sm" data-vbvoicetest aria-label="Listen to this voice">${V_ICON.say}</button></div><div class="hint">Each device has its own voices. On a Mac the most natural ones are marked Premium or Enhanced: download them in System Settings › Accessibility › Spoken Content › System voice › Manage Voices, then reload this page.</div></div>`; }
-  h+=`<div class="field"><span class="fl">New forms a day, in each language</span><div class="chips">${[0,5,10,20,30].map(n=>`<button type="button" class="chip mono" data-vbnew="${n}" aria-pressed="${vNewMax()===n}">${n}</button>`).join('')}</div><div class="hint">Reviews always come first; the new forms arrive once they are done. 0: reviews only.</div></div>`;
-  h+=`<div class="field"><span class="fl">Daily goal in ${esc(V_L.en)}: forms a day</span><div class="chips">${[10,20,30,50].map(n=>`<button type="button" class="chip mono" data-vbgoal="${n}" aria-pressed="${vGoal()===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="200" inputmode="numeric" data-vbgoalin value="${[10,20,30,50].indexOf(vGoal())<0?vGoal():''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">Tenses chosen here are the ones Train asks; the tables always show them all.</div></div>`;
+  h+=`<div class="field"><span class="fl">Forms a day in ${esc(V_L.en)}</span><div class="chips">${[10,20,30,50].map(n=>`<button type="button" class="chip mono" data-vbgoal="${n}" aria-pressed="${vGoal()===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="200" inputmode="numeric" data-vbgoalin value="${[10,20,30,50].indexOf(vGoal())<0?vGoal():''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">The one number for the day. ${dayPlanHint('forms')} Today: ${Math.min(vPlan().rev,vDueCount()+vRevToday())} reviews and ${vNewMax()} new.</div></div>`;
   return h;
 }
 function vStatsHtml(){
@@ -9162,9 +9183,15 @@ const rmDueCount=mode=>{ const now=Date.now(); return rmItems(mode).filter(k=>RM
 // the level a set belongs to: both note sets first, then the chord levels in order; ear sets in their order
 const rmLevel=id=>RM_SET[id].kind==='scale'?1+(+id.slice(2))*1.2:RM_SET[id].kind==='note'||RM_SET[id].kind==='theory'?0:RM_SET[id].kind==='key'?8:RM_SET[id].kind==='rhythm'?+id.slice(1):RM_SET[id].kind==='gnote'?2.5:RM_SET[id].kind==='gchord'?(id==='g2'?3.5:5.5):+id.slice(1);
 // new cards a day, for reading and for ear training each (0: reviews only); counted from when each card was first seen
-const RM_NEWS=[0,5,10,20,30], rmNewMax=()=>RM.set.newDay==null?10:RM.set.newDay;
+// the day's cards split between reading, ear training and rhythm, those with sets turned on, about 40 : 45 : 15
+function rmShare(mode){ const on=['ear','read','rhythm'].filter(m=>rmItems(m).length), tot=on.reduce((a,m)=>a+RM_MIX[m],0);
+  return on.indexOf(mode)<0?0:Math.max(1,Math.round(rmGoal()*RM_MIX[mode]/tot)); }
+function rmPlan(mode){ const B=rmShare(mode); if(!B) return {nw:0,rev:0};
+  const items=rmItems(mode), backlog=rmDueCount(mode)+rmRevToday(mode), fresh=items.filter(k=>!RM.p[k]).length+rmNewToday(mode);
+  return dayPlan(B,backlog,fresh); }
+const rmNewMax=mode=>rmModes(mode||RM.set.mode).reduce((a,m)=>a+rmPlan(m).nw,0);
 const rmNewToday=mode=>{ const t0=startOfDay(Date.now()); return rmItems(mode).filter(k=>RM.p[k]&&(RM.p[k].f||0)>=t0).length; };
-const rmNewLeft=mode=>Math.max(0,rmNewMax()-rmNewToday(mode));
+const rmNewLeft=mode=>rmModes(mode||RM.set.mode).reduce((a,m)=>a+Math.max(0,rmPlan(m).nw-rmNewToday(m)),0);
 // a new rhythm card comes in teaching order, once the one before it in its set has been tapped right
 function rhNextNew(items){
   for(const s of RM_SETS){ if(s.kind!=='rhythm'||RM.set.sets.indexOf(s.id)<0) continue; const ks=rmSetKeys(s.id);
@@ -9173,9 +9200,9 @@ function rhNextNew(items){
 }
 // reviews a day, for each of reading, ear training and rhythm: past it, the rest wait for the next days, the least
 // known first; cards missed today come back anyway
-const RM_REVS=[20,30,50,1000], rmRevMax=()=>RM.set.revDay||30;
+const rmRevMax=mode=>rmPlan(mode).rev;
 const rmRevToday=mode=>{ const t0=startOfDay(Date.now()); return rmItems(mode).filter(k=>{ const p=RM.p[k]; return p&&(p.last||0)>=t0&&(p.f||0)<t0; }).length; };
-const rmRevLeft=mode=>Math.max(0,rmRevMax()-rmRevToday(mode));
+const rmRevLeft=mode=>Math.max(0,rmRevMax(mode)-rmRevToday(mode));
 const rmModes=m=>m==='today'?['ear','read','rhythm']:[m];
 const rmDueCap=mode=>rmModes(mode).reduce((n,m)=>n+Math.min(rmDueCount(m),rmRevLeft(m)),0);
 const rmDueAll=mode=>rmModes(mode).reduce((n,m)=>n+rmDueCount(m),0);
@@ -9914,9 +9941,7 @@ function rmSettingsHtml(){
   return `<div class="field"><span class="fl">Clefs</span><div class="chips">${chip('rmclef','t',s.clefs.indexOf('t')>=0,'Treble')}${chip('rmclef','b',s.clefs.indexOf('b')>=0,'Bass')}</div><div class="hint">For the reading cards: chords come on both clefs, the note sets have one each.</div></div>`
     +`<div class="field"><span class="fl">Sound</span><div class="chips">${RM_SOUNDS.map(([id,l])=>chip('rmsound',id,s.sound===id,l)).join('')}<button type="button" class="btn sm" data-rmtest aria-label="Listen to this sound">${V_ICON.say}</button></div><div class="hint">The piano is the Salamander Grand Piano, a Yamaha grand recorded note by note by Alexander Holm (CC-BY 3.0); it downloads once, about 1.4 MB.</div></div>`
     +`<div class="field"><span class="fl">When a chord’s answer shows, play</span><select data-rmautosel aria-label="When a chord’s answer shows, play">${RM_AUTO.map(([v,l])=>`<option value="${v}" ${s.auto===v?'selected':''}>${l}</option>`).join('')}</select><div class="hint">The buttons on each card play the chord or the arpeggio at any time; the notes light up on the staff as they sound.</div></div>`
-    +`<div class="field"><span class="fl">New cards a day</span><div class="chips">${RM_NEWS.map(n=>chip('rmnew',n,rmNewMax()===n,n)).join('')}</div><div class="hint">For reading, ear training and rhythm each, a set at a time in turn. 0: reviews only.</div></div>`
-    +`<div class="field"><span class="fl">Reviews a day</span><div class="chips">${RM_REVS.map(n=>chip('rmrev',n,rmRevMax()===n,n>=1000?'All':n)).join('')}</div><div class="hint">For each of reading, ear training and rhythm. Past it, the rest wait for the next days, the least known first, and the new cards come in. Cards missed today always come back. A card remembered after a long gap moves further on, so a backlog shrinks.</div></div>`
-    +`<div class="field"><span class="fl">Daily goal: cards a day</span><div class="chips">${[10,20,30,50].map(n=>`<button type="button" class="chip mono" data-rmgoal="${n}" aria-pressed="${goal===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="300" inputmode="numeric" data-rmgoalin value="${[10,20,30,50].indexOf(goal)<0?goal:''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">Reading and ear training cards both count.</div></div>`;
+    +`<div class="field"><span class="fl">Cards a day</span><div class="chips">${[10,20,30,50].map(n=>`<button type="button" class="chip mono" data-rmgoal="${n}" aria-pressed="${goal===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="300" inputmode="numeric" data-rmgoalin value="${[10,20,30,50].indexOf(goal)<0?goal:''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">The one number for the day: about 45% ear training, 40% reading and 15% rhythm, between those with sets turned on (now ${['ear','read','rhythm'].map(m=>rmShare(m)?`${rmShare(m)} ${m==='read'?'reading':m==='ear'?'ear':'rhythm'}`:'').filter(Boolean).join(', ')}). ${dayPlanHint('cards')} About 20 cards take 10 minutes.</div></div>`;
 }
 function rmStatsHtml(){
   const line=(mode,label)=>{ const items=rmItems(mode), seen=items.filter(k=>RM.p[k]).length, mastered=items.filter(k=>RM.p[k]&&RM.p[k].b>=5).length;
@@ -10019,7 +10044,6 @@ $('rmbody').addEventListener('change',e=>{
 $('rmsettings').addEventListener('click',e=>{
   if(e.target.closest('[data-rmtest]')){ rmPlay(rmCard('c|0|maj|0|t').ps,'arp'); return; }
   const t=e.target.closest('[data-rmclef],[data-rmsound],[data-rmauto],[data-rmgoal],[data-rmnew],[data-rmrev]'); if(!t) return; const s=RM.set;
-  if(t.dataset.rmrev!=null){ s.revDay=+t.dataset.rmrev; s.t=Date.now(); rmSave(); if(RT&&RT.phase==='ask') rmNew(); renderRead(); return; }
   if(t.dataset.rmnew!=null){ s.newDay=+t.dataset.rmnew; s.t=Date.now(); rmSave(); if(RT&&RT.phase==='ask'&&!RM.p[RT.k]&&!rmNewLeft()) rmNew(); renderRead(); return; }
   if(t.dataset.rmclef){ const c=t.dataset.rmclef, i=s.clefs.indexOf(c); if(i>=0&&s.clefs.length>1) s.clefs=s.clefs.filter(x=>x!==c); else if(i<0) s.clefs=s.clefs.concat(c); if(RT&&RT.phase==='ask'&&rmItems().indexOf(RT.k)<0) RT=null; }
   else if(t.dataset.rmsound){ s.sound=t.dataset.rmsound; rmPlay(rmCard('c|0|maj|0|t').ps,'block'); }
@@ -10088,15 +10112,15 @@ function renderWords(){
       if(WSRC) h+=`<div class="wempty"><p>Your Notion dictionaries are copied to your private Fretwise account by a scheduled sync. Only you can read them, after signing in with Google; nothing about them is in the public code.</p>${WSRC.signedIn()?'<button type="button" class="btn primary big" data-wact="load">Load my words</button>':'<button type="button" class="btn primary big" data-wact="signin">Sign in with Google</button>'}</div>`;
       else h+=`<div class="wempty"><p>Fretwise reads the words straight from your Notion Dictionary, using your own Notion connection. The words stay private: they are not stored in this page.</p><button type="button" class="btn primary big" data-wact="load">Load from Notion</button></div>`;
     }else if(WD[WS.lang]){
-      const left=newLeft(WS.lang), nLearn=Math.min(st.fresh,left), nRev=WS.revN?Math.min(st.due,WS.revN):st.due;
+      const left=newLeft(WS.lang), nLearn=Math.min(st.fresh,left), rl=wRevLeft(WS.lang), nRev=Math.min(st.due,rl||goalFor('words'));
       // what to do today, in order: review what's due (yellow), then learn new words (neutral); what you know is green
       h+=`<div class="plan">
-        <div class="pcard review${st.due?'':' idle'}"><div class="pct"><b>Review</b><span>${st.due?`${st.due} due today, missed ones first`:'Nothing due today'}</span></div><button type="button" class="btn big" data-wact="review" ${st.due?'':'disabled'}>${st.due?`Review ${nRev}`:'All caught up'}</button></div>
+        <div class="pcard review${st.due?'':' idle'}"><div class="pct"><b>Review</b><span>${st.due?(rl?`${st.due} due · ${Math.min(st.due,rl)} for today, the least known first`:`Today’s reviews are done; ${st.due} wait for the next days`):'Nothing due today'}</span></div><button type="button" class="btn big" data-wact="review" ${st.due?'':'disabled'}>${st.due?(rl?`Review ${nRev}`:`Review ${nRev} more`):'All caught up'}</button></div>
         <div class="pcard new"><div class="pct"><b>Learn new</b><span>${st.fresh?`${st.fresh} new ${st.fresh===1?'word':'words'} · ${Math.min(left,st.fresh)} left today`:'You’ve started every word'}</span></div><button type="button" class="btn big${st.due?'':' primary'}" data-wact="learn" ${nLearn?'':'disabled'}>${st.fresh&&!left?'Daily limit reached':nLearn?`Learn ${nLearn}`:'Nothing new'}</button></div>
         <div class="pcard done"><div class="pct"><b>Known</b><span>${st.mastered} mastered of ${st.learning} started</span></div><button type="button" class="btn quiet" data-wlist="mastered" ${st.mastered?'':'disabled'}>See them</button></div>
       </div>`;
       h+=`<div class="wactions"><button type="button" class="btn quiet" data-wact="practice" ${st.total>=5?'':'disabled'}>Practise ${goalFor('words')} random</button>${LANGS.filter(l=>usable(l.id).length>=5).length>=2?'<button type="button" class="btn quiet" data-wact="mix">Mix dictionaries</button>':''}${st.learning?'<button type="button" class="btn quiet" data-wlist="all">Your words</button>':''}<button type="button" class="btn quiet" data-wlist="fav">★ Favorites · ${wListIds(WS.lang,'fav').length}</button>${wDayLog(WS.lang,romeDay()).length?`<button type="button" class="btn quiet" data-wlist="day:${romeDay()}">Today · ${wDayLog(WS.lang,romeDay()).length}</button>`:''}</div>`;
-      if(st.fresh&&!left) h+=`<div class="hint">You’ve learned your ${goalFor('words')} new ${L.name} words for today. They come back for review tomorrow; new words open up again then. You can change the daily goal in Settings.</div>`;
+      if(st.fresh&&!left) h+=`<div class="hint">You’ve learned today’s new ${L.name} words. They come back for review tomorrow; new words open up again then, more of them as reviews clear. Words a day, in Settings, sets the size of the day.</div>`;
       if(!st.total) h+=`<div class="hint">No words with a definition in ${L.name} yet.</div>`;
       else if(st.noDef) h+=`<div class="hint">${st.noDef} ${st.noDef===1?'word has':'words have'} no definition yet, so ${st.noDef===1?'it is':'they are'} left out until your bot or you fill ${st.noDef===1?'it':'them'} in.</div>`;
     }
@@ -10146,8 +10170,7 @@ function renderWordsSide(){
   let h='';
   h+=`<div class="field"><span class="fl">Which new words first</span><div class="chips">${[['new','Newest'],['old','Oldest'],['rnd','Random']].map(o=>`<button type="button" class="chip" data-wset="order" data-v="${o[0]}" aria-pressed="${WS.order===o[0]}">${o[1]}</button>`).join('')}</div></div>`;
   h+=`<div class="field"><span class="fl">Review questions</span><div class="chips">${[['mix','Mixed'],['w2d','Word → meaning'],['d2w','Meaning → word']].map(o=>`<button type="button" class="chip" data-wset="dir" data-v="${o[0]}" aria-pressed="${WS.dir===o[0]}">${o[1]}</button>`).join('')}</div></div>`;
-  h+=`<div class="field"><span class="fl">Daily goal: new words a day</span><div class="chips">${[1,5,10,20].map(n=>`<button type="button" class="chip mono" data-wgoal="${n}" aria-pressed="${goalFor('words')===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="50" inputmode="numeric" data-wgoalin value="${[1,5,10,20].indexOf(goalFor('words'))<0?goalFor('words'):''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">How many new words Learn gives you each day, in each dictionary; also the size of Practise and Mix. Review always brings back every word due that day, however many. Today’s flag turns green once you’ve answered this many words, new or reviewed. Changing it keeps the active session and every completed answer.</div></div>`;
-  h+=`<div class="field"><span class="fl">Review per round</span><div class="chips">${[[10,'10'],[20,'20'],[50,'50'],[0,'All']].map(o=>`<button type="button" class="chip${o[0]?' mono':''}" data-wset="revN" data-v="${o[0]}" aria-pressed="${(WS.revN||0)===o[0]}">${o[1]}</button>`).join('')}</div><div class="hint">How many due words one Review round brings back; “All” brings every one due today. Separate from the daily goal, which is about new words.</div></div>`;
+  h+=`<div class="field"><span class="fl">Words a day</span><div class="chips">${[1,5,10,20].map(n=>`<button type="button" class="chip mono" data-wgoal="${n}" aria-pressed="${goalFor('words')===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="50" inputmode="numeric" data-wgoalin value="${[1,5,10,20].indexOf(goalFor('words'))<0?goalFor('words'):''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">The one number for the day, in each dictionary: today’s flag turns green once you’ve answered this many words. ${dayPlanHint('words')} Today here: ${Math.min(wPlan(WS.lang).rev,wDueNow(WS.lang)+wRevToday(WS.lang))} reviews and ${wPlan(WS.lang).nw} new. Also the size of Practise and Mix.</div></div>`;
   $('wsettings').innerHTML=h;
   const st=langStats(WS.lang), L=LANGS.find(l=>l.id===WS.lang);
   $('wstatsSide').innerHTML=`<h2>${L.name}</h2><div class="hint">A learned word comes back the next day, then after 3 days, a week, a month and three months, as long as you get it right. A wrong answer brings it back tomorrow and the steps start again. A word counts as mastered once you get it right at the one-month review. From the one-week review on there are no options: think of the answer, show it and say whether you had it; forgotten, the word goes back a step, to the five options.</div><div class="totals">${WD[WS.lang]?`${st.total} words with a definition · ${st.learning} learning · ${st.mastered} mastered · ${learnedToday(WS.lang)} of ${goalFor('words')} new today`:'Not loaded yet.'}</div><div class="hint" style="margin-top:6px">${wordsSynced?'Progress saved to your account':'Progress saved in this browser'}. ${WSRC?'The words come from your private account, synced from Notion.':'The words themselves stay in your Notion.'}</div>`;
@@ -10244,7 +10267,7 @@ const ACT_KEY='fretwise.activity', TICK=15000, IDLE=90000;
 let ACT={d:{},upd:0}, actDoc=null, actDirty=false, lastInput=Date.now();
 const DEV=(()=>{ try{ let d=LOCAL.getItem('fretwise.device'); if(!d){ d=Math.random().toString(36).slice(2,10); LOCAL.setItem('fretwise.device',d); } return d; }catch(e){ return 'dev'; } })();
 const dayKey=t=>{ const d=new Date(t||Date.now()); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
-function actLoad(){ try{ const x=JSON.parse(LOCAL.getItem(ACT_KEY)||'null'); if(x&&x.d) ACT=x; }catch(e){} }
+function actLoad(){ try{ const x=JSON.parse(LOCAL.getItem(ACT_KEY)||'null'); if(x&&x.d) ACT=x; }catch(e){} try{ goalsV2(); }catch(e){} }
 function actStore(){ try{ LOCAL.setItem(ACT_KEY,JSON.stringify(ACT)); }catch(e){} }
 function actPrune(){ const keep=new Set(); for(let i=0;i<60;i++) keep.add(dayKey(Date.now()-i*DAY)); [ACT.d,ACT.x||{}].forEach(o=>Object.keys(o).forEach(k=>{ if(!keep.has(k)) delete o[k]; })); }
 // anything this device has that the account's copy lacks (another device wrote over it, or this device's
@@ -10262,7 +10285,7 @@ function mergeAct(x){
     Object.entries(secs||{}).forEach(([k,devs])=>{ const m=mine[k]||(mine[k]={}); Object.entries(devs||{}).forEach(([dv,ms])=>{ m[dv]=Math.max(m[dv]||0,ms||0); }); }); });
   Object.entries(x.x||{}).forEach(([day,secs])=>{ const X=ACT.x||(ACT.x={}), mine=X[day]||(X[day]={});
     Object.entries(secs||{}).forEach(([k,devs])=>{ const m=mine[k]||(mine[k]={}); Object.entries(devs||{}).forEach(([dv,n])=>{ m[dv]=Math.max(m[dv]||0,n||0); }); }); });
-  if(x.goals&&(x.goalsT||0)>(ACT.goalsT||0)){ ACT.goals=x.goals; ACT.goalsT=x.goalsT; }
+  if(x.goals&&(x.goalsT||0)>(ACT.goalsT||0)){ ACT.goals=x.goals; ACT.goalsT=x.goalsT; goalsV2(); }
   if(x.theme&&(x.themeT||0)>(ACT.themeT||0)){ ACT.theme=x.theme; ACT.themeT=x.themeT; applyTheme(x.theme); if(x.theme==='sun') sunLocate(false); }
   ACT.upd=Math.max(ACT.upd||0,x.upd||0); actPrune();
 }
@@ -10281,7 +10304,10 @@ function loggedToday(k){
 }
 const doneToday=k=>{ const day=dayKey(), e=((ACT.x||{})[day]||{})[k]||{};
   return Math.max(Object.entries(e).filter(([dv])=>!(day===CLEAR_DAY&&k!=='chess')||dv.endsWith(CLEAR_TAG)).reduce((a,[,n])=>a+n,0),loggedToday(k)); };
-const goalFor=k=>k==='read'?rmGoal():(k==='words'||k==='paintings')?((ACT.goals||{})[k]||1):1;
+const goalFor=k=>k==='read'?rmGoal():k==='words'?((ACT.goals||{}).words||20):k==='paintings'?((ACT.goals||{}).paintings||10):1;
+// once: the words number was new words a day; now it is all the words of the day, so it is tripled
+function goalsV2(){ const g=ACT.goals||{}; if(g.v2) return; const n=Object.assign({},g,{v2:1}); if(g.words) n.words=Math.min(60,Math.max(15,g.words*3));
+  ACT.goals=n; ACT.goalsT=Date.now(); ACT.upd=Date.now(); actStore(); actDirty=true; }
 function bump(k,n){
   const day=dayKey(), X=ACT.x||(ACT.x={}), e=X[day]||(X[day]={}), m=e[k]||(e[k]={}), dv=DEV+(day===CLEAR_DAY&&Date.now()>CLEAR_TO?CLEAR_TAG:'');
   m[dv]=(m[dv]||0)+(n||1); ACT.upd=Date.now(); actStore(); actDirty=true; pushActSoon();
@@ -10624,7 +10650,9 @@ function pickRound(pool,n){
   const due=shuffle(pool.filter(x=>pDue(PS.p[x.id]))).sort((a,b)=>pMissed(PS.p[b.id])-pMissed(PS.p[a.id]));
   const fresh=shuffle(pool.filter(x=>!PS.p[x.id]));
   const rest=shuffle(pool.filter(x=>PS.p[x.id]&&!pDue(PS.p[x.id])));
-  const out=due.slice(0,Math.min(Math.ceil(n*0.6),due.length));   // about 6 in 10 from reviews, the rest new
+  // reviews first; new works take the day plan's share, smaller while reviews pile up
+  const plan=dayPlan(n,due.length+((PS.days||{})[romeDay()]||[]).length,fresh.length);
+  const out=due.slice(0,Math.min(n-plan.nw,due.length));
   for(const l of [fresh,due.slice(out.length),rest]) for(const x of l){ if(out.length>=n) break; if(out.indexOf(x)<0) out.push(x); }
   return shuffle(out);
 }
@@ -10695,7 +10723,7 @@ function startPaint(list,mode){
   if(!list&&pool.length<4){ pFeedback('info','There are too few works in this group. Choose “All” in Settings.'); return; }
   PG=null;
   const n=goalFor('paintings'), items=list?shuffle(pool.slice()).slice(0,n)
-    :mode==='review'?shuffle(pool.filter(x=>pDue(PS.p[x.id]))).sort((a,b)=>pMissed(PS.p[b.id])-pMissed(PS.p[a.id])).slice(0,PS.revN||Infinity)
+    :mode==='review'?shuffle(pool.filter(x=>pDue(PS.p[x.id]))).sort((a,b)=>pMissed(PS.p[b.id])-pMissed(PS.p[a.id])).slice(0,n)
     :mode==='new'?shuffle(pool.filter(x=>!PS.p[x.id])).slice(0,n)
     :pickRound(pool,Math.min(n,pool.length));
   if(!items.length){ pFeedback('info',mode==='review'?'Nothing is due right now.':'There’s nothing new in this group.'); return; }
@@ -10919,7 +10947,7 @@ function renderPaint(){
     const n=goalFor('paintings'), due=pool.filter(x=>pDue(PS.p[x.id])).length, fresh=pool.filter(x=>!PS.p[x.id]).length, missed=pGalleryIds('missed').length, known=pGalleryIds('known').length, seen=pGalleryIds('all').length;
     // what to do today, in order: review what's due (yellow), then new works (neutral); what you know is green
     h+=`<div class="plan">
-      <div class="pcard review${due?'':' idle'}"><div class="pct"><b>Review</b><span>${due?`${due} due today${missed?`, ${missed} to revisit first`:''}`:'Nothing due today'}</span></div><button type="button" class="btn big" data-pact="review" ${due?'':'disabled'}>${due?`Review ${PS.revN?Math.min(PS.revN,due):due}`:'All caught up'}</button></div>
+      <div class="pcard review${due?'':' idle'}"><div class="pct"><b>Review</b><span>${due?`${due} due today${missed?`, ${missed} to revisit first`:''}`:'Nothing due today'}</span></div><button type="button" class="btn big" data-pact="review" ${due?'':'disabled'}>${due?`Review ${Math.min(n,due)}`:'All caught up'}</button></div>
       <div class="pcard new"><div class="pct"><b>Learn new</b><span>${fresh?`${fresh} works you haven’t seen`:'You’ve seen every work in this group'}</span></div><button type="button" class="btn big${due?'':' primary'}" data-pact="new" ${fresh?'':'disabled'}>${fresh?`See ${Math.min(n,fresh)} new`:'Nothing new'}</button></div>
       <div class="pcard done"><div class="pct"><b>Known</b><span>${known} known of ${seen} seen</span></div><button type="button" class="btn quiet" data-pgal="known" ${known?'':'disabled'}>See them</button></div>
     </div>`;
@@ -10958,8 +10986,7 @@ function renderPaintSide(){
   let h='';
   h+=`<div class="field"><span class="fl">Questions</span><div class="chips">${[['artist','Who painted it?'],['title','What is it called?'],['movement','Which movement?'],['museum','Where does it hang?']].map(o=>`<button type="button" class="chip" data-pkind="${o[0]}" aria-pressed="${PS.kinds.indexOf(o[0])>=0}">${o[1]}</button>`).join('')}</div><div class="hint">Tick one or more. They take turns: each time a work comes back it asks the next one. Movement and museum only come up for works where the facts are known (about six in ten have a movement).</div></div>`;
   h+=`<div class="field"><span class="fl">Works</span><div class="chips">${FAME.map(o=>`<button type="button" class="chip" data-pset="fame" data-v="${o[0]}" aria-pressed="${PS.fame===o[0]}">${o[1]}</button>`).join('')}</div></div>`;
-  h+=`<div class="field"><span class="fl">Daily goal</span><div class="chips">${[1,5,10,20].map(n=>`<button type="button" class="chip mono" data-pgoal="${n}" aria-pressed="${goalFor('paintings')===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="50" inputmode="numeric" data-pgoalin value="${[1,5,10,20].indexOf(goalFor('paintings'))<0?goalFor('paintings'):''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">Daily target and size of new rounds. Changing it keeps the active round and every completed answer.</div></div>`;
-  h+=`<div class="field"><span class="fl">Review per round</span><div class="chips">${[[10,'10'],[20,'20'],[50,'50'],[0,'All']].map(o=>`<button type="button" class="chip${o[0]?' mono':''}" data-pset="revN" data-v="${o[0]}" aria-pressed="${(PS.revN||0)===o[0]}">${o[1]}</button>`).join('')}</div><div class="hint">How many due works one Review round brings back; “All” brings every one due today. Separate from the daily goal, which sets the size of new rounds.</div></div>`;
+  h+=`<div class="field"><span class="fl">Works a day</span><div class="chips">${[1,5,10,20].map(n=>`<button type="button" class="chip mono" data-pgoal="${n}" aria-pressed="${goalFor('paintings')===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="50" inputmode="numeric" data-pgoalin value="${[1,5,10,20].indexOf(goalFor('paintings'))<0?goalFor('paintings'):''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">The one number for the day, and the size of a round. ${dayPlanHint('works')}</div></div>`;
   $('psettings').innerHTML=h;
   const last=PS.hist.slice(-20), tot=last.reduce((a,x)=>a+x.n,0), ok=last.reduce((a,x)=>a+x.ok,0);
   $('pstats').innerHTML=`<h2>Your gallery</h2><div class="hint">“Famous” works are covered by many Wikipedias, “deep cuts” by only a few: often lesser-known pieces by great painters.</div><div class="totals">${PDATA?`${Object.keys(PS.p).length} of ${PDATA.length} works seen`:''}${tot?` · ${Math.round(100*ok/tot)}% right in your last ${last.length} ${last.length===1?'round':'rounds'}`:''}</div>`;
