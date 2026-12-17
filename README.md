@@ -161,3 +161,7 @@ Paintings are limited to painters who died more than 70 years ago, because the r
 ## Daily plan
 
 Every section with reviews (Read music, Conjugate, Words, Paintings) has one setting: how many cards, forms, words or works a day. Reviews come first, the least known and longest due first; new ones take a share of the day that depends on the backlog at the start of the day: a third when it is under half the day, a quarter under a whole day, an eighth under two days, a tenth beyond. Past the number the rest wait for the next days, and anything missed today comes back anyway. The Words number used to count only new words; it was tripled once (15 to 60) when it came to count reviews too.
+
+## Streaks
+
+Read music and Conjugate keep a streak of the days you trained. A day off is covered by a shield (dashed circle in the week strip) and doesn't break it; only 6 days off in a row lose it. The number counts the days you actually trained. Streaks are worked out from the day history each time, so the rule applies to past days too.

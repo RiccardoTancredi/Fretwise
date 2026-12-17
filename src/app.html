@@ -659,6 +659,9 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .vday>span{display:grid;place-items:center;width:min(38px,100%);aspect-ratio:1;border-radius:50%;border:2px solid var(--line)}
 .vday.done>span{border-color:var(--mark);background:color-mix(in srgb,var(--mark) 22%,var(--surface))}
 .vday.done:not(.now)>span{background:var(--mark);color:#fff}
+.vday.shield>span{border-style:dashed;border-color:var(--mark);color:var(--mark)}
+.vday.shield>span svg{width:58%;height:58%}
+.vshieldnote{text-align:center;display:flex;align-items:center;justify-content:center;gap:6px}.vshieldnote svg{width:14px;height:14px;color:var(--mark);flex:none}
 .vday.done:not(.now)>span svg{width:70%;height:70%}
 .vtoast{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;z-index:90;width:min(460px,calc(100% - 24px));padding:12px 14px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:8px;text-align:center;transform:translate(-50%,0);animation:vtoastin .35s ease-out}
 .vtoast b{font-family:var(--font-display)}
@@ -7934,10 +7937,22 @@ function vVerbHtml(){
 }
 const vDayRes=(d,lang)=>vDayKeys(d,lang).map(k=>VB.days[d][k]);
 const vDayDone=d=>vDayRes(d).length>0;   // any answer, in any language, keeps the streak
-function vStreak(){ let n=0, t=Date.now(); if(!vDayDone(romeDay(t))) t-=DAY; while(vDayDone(romeDay(t))){ n++; t-=DAY; } return n; }
+const vStreakInfo=()=>streakInfo(vDayDone), vStreak=()=>vStreakInfo().n;
 // review stars: none (comes back soon) to three (three months), half stars in between
 const V_STARS=[0,.5,1,2,2.5,3];
 const vStarsHtml=b=>{ const n=V_STARS[Math.min(b||0,5)]; return `<span class="vst" aria-label="${n} of 3 stars">${[0,1,2].map(i=>`<i class="${n>=i+1?'on':n>=i+.5?'half':''}">★</i>`).join('')}</span>`; };
+// streaks: a day off is covered by a shield; only 6 days off in a row lose the streak. The number counts the days you trained.
+const STREAK_GAP=6;
+function streakInfo(done){
+  const shields=new Set(); let n=0, gap=0, pend=[], t=Date.now();
+  if(!done(romeDay(t))) t-=DAY;                    // today still open: it can't break anything yet
+  for(let i=0;i<5000;i++,t-=DAY){ const d=romeDay(t);
+    if(done(d)){ n++; pend.forEach(x=>shields.add(x)); pend=[]; gap=0; }
+    else{ if(++gap>=STREAK_GAP) break; pend.push(d); } }
+  return {n,shields};
+}
+const V_SHIELD='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.2-7 10-4-1.8-7-5.4-7-10V6z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>';
+const streakNote=info=>info.n&&info.shields.size?`<div class="hint vshieldnote">${V_SHIELD} ${info.shields.size} ${info.shields.size===1?'day off':'days off'} covered by a shield. Up to 5 days off in a row keep the streak; the 6th loses it.</div>`:'';
 const V_TICK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // a red plane with the cat in the cockpit
 const V_PLANE=`<svg class="vplane" viewBox="0 0 170 86" aria-hidden="true"><path d="M20 34 6 10l18 3 14 21z" fill="#c8161f"/>`
@@ -7970,14 +7985,15 @@ const vTenseChips=t=>/ progresivo$/.test(t.name)?`<div class="vtchips"><span cla
 function vWeekHtml(){
   const today=romeDay(), d0=new Date(today+'T12:00:00Z'), dow=(d0.getUTCDay()+6)%7;
   const week=Array.from({length:7},(_,i)=>new Date(d0.getTime()+(i-dow)*DAY).toISOString().slice(0,10));
-  return `<div class="vweek">${week.map((d,i)=>{ const done=vDayDone(d); return `<div class="vday${done?' done':''}${d===today?' now':''}"><span>${done?(d===today?V_CAT:V_TICK):''}</span><small><span class="dshort">${V_L.days[i][0]}</span><span class="dlong">${V_L.days[i][1]}</span></small></div>`; }).join('')}</div>`;
+  const sh=vStreakInfo().shields;
+  return `<div class="vweek">${week.map((d,i)=>{ const done=vDayDone(d), shield=!done&&sh.has(d); return `<div class="vday${done?' done':''}${shield?' shield':''}${d===today?' now':''}"${shield?' title="Day off: the streak is kept"':''}><span>${done?(d===today?V_CAT:V_TICK):shield?V_SHIELD:''}</span><small><span class="dshort">${V_L.days[i][0]}</span><span class="dlong">${V_L.days[i][1]}</span></small></div>`; }).join('')}</div>`;
 }
 const vTodayCounts=()=>{ const res=vDayRes(romeDay(),VL), hard=res.filter(x=>!x).length; return {hard,easy:res.length-hard}; };
 function vHistHtml(){
   let h=vTabsHtml();
   const {hard,easy}=vTodayCounts(), streak=vStreak();
   h+=`<div class="vweekcard">${vWeekHtml()}`
-    +`<div class="vstreak">${streak?`${streak}-day streak`:'Train today to start a streak'}</div>`
+    +`<div class="vstreak">${streak?`${streak}-day streak`:'Train today to start a streak'}</div>${streakNote(vStreakInfo())}`
     +`<div class="vtoday"><div class="vhard"><b>${hard}</b><span>Hard</span></div><div class="veasy"><b>${easy}</b><span>Easy</span></div></div></div>`;
   const list=VB.hist.filter(x=>vParse(x.k).lang===VL).slice(-60).reverse(); if(!list.length) return h+'<div class="hint">Nothing yet: your answers appear here as you train.</div>';
   const latest=new Set(); let lastDay='';
@@ -9166,7 +9182,7 @@ async function connectRead(db,uid){
 const rmGoal=()=>(ACT.goals||{}).read||20;
 const rmToday=()=>Object.keys(RM.days[romeDay()]||{}).length;
 const rmDayDone=d=>Object.keys(RM.days[d]||{}).length>0;
-function rmStreak(){ let n=0, t=Date.now(); if(!rmDayDone(romeDay(t))) t-=DAY; while(rmDayDone(romeDay(t))){ n++; t-=DAY; } return n; }
+const rmStreakInfo=()=>streakInfo(rmDayDone), rmStreak=()=>rmStreakInfo().n;
 // every card in training: the sets turned on for the mode in use (reading or ear), reading cards on the clefs chosen
 const rmClefOf=k=>{ const a=k.split('|'); return a[0]==='n'?a[1]:a[0]==='c'?a[4]:null; };
 const rmEarSet=id=>RM_SET[id].kind==='ear';
@@ -9626,7 +9642,8 @@ function rmTrainHtml(){
 function rmWeekHtml(){
   const today=romeDay(), d0=new Date(today+'T12:00:00Z'), dow=(d0.getUTCDay()+6)%7, names=[['M','Mon'],['T','Tue'],['W','Wed'],['T','Thu'],['F','Fri'],['S','Sat'],['S','Sun']];
   const week=Array.from({length:7},(_,i)=>new Date(d0.getTime()+(i-dow)*DAY).toISOString().slice(0,10));
-  return `<div class="vweek">${week.map((d,i)=>{ const done=rmDayDone(d); return `<div class="vday${done?' done':''}${d===today?' now':''}"><span>${done?(d===today?RM_ICON.note:V_TICK):''}</span><small><span class="dshort">${names[i][0]}</span><span class="dlong">${names[i][1]}</span></small></div>`; }).join('')}</div>`;
+  const sh=rmStreakInfo().shields;
+  return `<div class="vweek">${week.map((d,i)=>{ const done=rmDayDone(d), shield=!done&&sh.has(d); return `<div class="vday${done?' done':''}${shield?' shield':''}${d===today?' now':''}"${shield?' title="Day off: the streak is kept"':''}><span>${done?(d===today?RM_ICON.note:V_TICK):shield?V_SHIELD:''}</span><small><span class="dshort">${names[i][0]}</span><span class="dlong">${names[i][1]}</span></small></div>`; }).join('')}</div>`;
 }
 function rmTodayCounts(){ const res=Object.values(RM.days[romeDay()]||{}), hard=res.filter(x=>!x).length; return {hard,easy:res.length-hard}; }
 function rmGoalHtml(){
@@ -9659,7 +9676,7 @@ function rmSetsHtml(){
 }
 function rmHistHtml(){
   let h=rmTabsHtml(); const {hard,easy}=rmTodayCounts(), streak=rmStreak();
-  h+=`<div class="vweekcard">${rmWeekHtml()}<div class="vstreak">${streak?`${streak}-day streak`:'Train today to start a streak'}</div><div class="vtoday"><div class="vhard"><b>${hard}</b><span>Hard</span></div><div class="veasy"><b>${easy}</b><span>Easy</span></div></div></div>`;
+  h+=`<div class="vweekcard">${rmWeekHtml()}<div class="vstreak">${streak?`${streak}-day streak`:'Train today to start a streak'}</div>${streakNote(rmStreakInfo())}<div class="vtoday"><div class="vhard"><b>${hard}</b><span>Hard</span></div><div class="veasy"><b>${easy}</b><span>Easy</span></div></div></div>`;
   const list=RM.hist.slice(-60).reverse(); if(!list.length) return h+'<div class="hint">Nothing yet: your answers appear here as you train.</div>';
   const latest=new Set(); let lastDay='';
   h+=list.map(x=>{ const c=rmCard(x.k); if(!c) return ''; const d=romeDay(x.t), head=d!==lastDay?`<h3 class="vhday">${dayLabel(d)}</h3>`:''; lastDay=d;
