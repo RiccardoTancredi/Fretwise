@@ -7741,6 +7741,8 @@ function vPick(){
   if(fresh.length) return {k:rnd(fresh)};
   // the day's plan is done: the reviews waiting for the next days come forward, then practice
   if(due.length){ due.sort((a,b)=>(VB.p[a].b-VB.p[b].b)||(VB.p[a].due-VB.p[b].due)); return {k:due[0],extra:true}; }
+  { const last=VB.hist.length?VB.hist[VB.hist.length-1].k:null, again=items.filter(k=>VB.p[k]&&VB.p[k].due<=now);
+    if(again.length) return {k:(again.find(k=>k!==last)||again[0])}; }
   const pool=items.filter(k=>recent.indexOf(k)<0); return {k:rnd(pool.length?pool:items),practice:true};
 }
 // the third persons take one pronoun at a time: él, ella or usted; ellos, ellas or ustedes
@@ -9550,6 +9552,9 @@ function rmPickIn(m,practiceOk){
   }
   // the day's plan is done: the reviews waiting for the next days come forward, then practice
   if(due.length){ due.sort((a,b)=>(RM.p[a].b-RM.p[b].b)||(RM.p[a].due-RM.p[b].due)); return {k:due[0],extra:true}; }
+  // only cards just answered are due (a miss): one of them again, the last one only if it's alone, before any practice
+  { const last=RM.hist.length?RM.hist[RM.hist.length-1].k:null, again=items.filter(k=>RM.p[k]&&RM.p[k].due<=now);
+    if(again.length) return {k:(again.find(k=>k!==last)||again[0])}; }
   if(!practiceOk) return null;
   // practice: anything, but in rhythm only the figures already met and the next one of each set
   const reach=m==='rhythm'?rhReach(items):items, pool=reach.filter(k=>recent.indexOf(k)<0);
@@ -9598,7 +9603,7 @@ function rmAdvance(ok){
   rmGrade(ok); if(before<goal&&rmToday()>=goal) RT.celebrate=true;
   if(first) rmToast();
 }
-function rmNext(){ const cel=RT&&RT.celebrate; rmStop(0.35); rmNew(); if(cel) RM_CELEBRATE=true; renderRead(); }
+function rmNext(){ const cel=RT&&RT.celebrate; rmStop(0.06); rmNew(); if(cel) RM_CELEBRATE=true; renderRead(); }
 function rmToast(){
   const old=document.querySelector('.vtoast'); if(old) old.remove();
   const streak=rmStreak(), el=document.createElement('div'); el.className='vtoast'; el.setAttribute('role','status');
@@ -9655,7 +9660,7 @@ function rmVoice(midi,when,gain,hold,rel){
   if(!buf){ buf=rmSynthBuf(midi); rate=1; if(inst==='piano') gain*=0.35; }   // the made-up piano is louder than the recordings
   src.buffer=buf; src.playbackRate.value=rate; src.connect(g); g.connect(inst==='piano'?rmOut:(outs[inst]||rmOut));
   g.gain.setValueAtTime(gain,when); g.gain.setValueAtTime(gain,when+hold); g.gain.exponentialRampToValueAtTime(0.0005,when+hold+rel);
-  src.start(when); src.stop(when+hold+rel+0.05); src._g=g; src._at=when; rmSrcs.push(src);
+  src.start(when); src.stop(when+hold+rel+0.05); src._g=g; src._at=when; rmSrcs.push(src); return src;
 }
 // how: 'block' (all at once), 'arp' (one by one, then held together), 'seq' (one after the other, for melodic
 // intervals), 'short' (a single note, the answer to a note card: it rings a while and fades), 'step' (a quick
@@ -9796,7 +9801,7 @@ function rhStart(again){
   if(!ensureAudio()||!RT||!RT.pat) return; rmStop();
   if(RM.set.sound==='piano'&&!rmSampled){ const w=rmLoadPiano(); if(w) w.then(()=>{ rmSampled=true; }); }
   const p=RT.pat, spt=rhSpt(p.m), bar=p.m.bar*spt, c0=actx.currentTime+0.25, wait=4;
-  RT.rh={state:'count',c0,t0:null,taps:[],again:!!again||RT.phase==='shown'};
+  RT.rh={state:'count',c0,bar,t0:null,taps:[],ups:[],again:!!again||RT.phase==='shown'};
   // the count-in bar always clicks; then "wait" more bars of clicks to come in on
   for(let b=0;b<=wait;b++){ if(b&&!rhMetro()) break; p.m.starts.forEach((s,gi)=>rhClick(c0+b*bar+s*spt,gi===0)); }
   const now=actx.currentTime, ms=t=>Math.max(0,(t-now)*1000);
@@ -9814,16 +9819,25 @@ function rhTap(e){
   if(!r.taps.length){
     // the first tap fixes beat 1: the waiting clicks stop, and the clicks of the rhythm itself are set from it (a
     // sound set for a time on the audio clock is heard when the speakers' clock reaches it, the clock taps are read on)
-    const p=RT.pat, spt=rhSpt(p.m); r.t0=t-p.onsets[0]*spt; r.state='tap';
+    // beat 1 goes on the clicks' beat nearest the tap, so the metronome carries on without a jump
+    const p=RT.pat, spt=rhSpt(p.m); let t0=t-p.onsets[0]*spt;
+    if(r.c0!=null){ let best=null; for(let b=0;b<=8;b++) p.m.starts.forEach(s=>{ const g=r.c0+b*r.bar+s*spt; if(best==null||Math.abs(g-t0)<Math.abs(best-t0)) best=g; }); if(best!=null&&Math.abs(best-t0)<spt*p.m.len[0]/2) t0=best; }
+    r.t0=t0; r.state='tap';
     rmStop(); const now=actx.currentTime;
     if(rhMetro()) for(let b=0;b<p.bars;b++) p.m.starts.forEach((s,gi)=>{ const w=r.t0+(b*p.m.bar+s)*spt; if(w>now+0.01) rhClick(w,gi===0); });
     rhStatus('Tap the rhythm');
     rmLitT.push(setTimeout(rhFinish,Math.max(0,(r.t0+p.len*spt+0.35-t)*1000)));
   }
-  r.taps.push(t);
+  r.taps.push(t); rhHoldStart(t,r.taps.length-1);
   const pad=document.querySelector('.rhpad'); if(pad){ pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit'); }
 }
-function rhFinish(){
+// the tapped note rings while the pad is held, and stops when it is let go
+let rhHeld=null;
+function rhHoldStart(t,i){ rhHoldEnd(); try{ const now=actx.currentTime; rhHeld={src:rmVoice(72,now,0.7,20,0.1),t,i}; }catch(e){} }
+function rhHoldEnd(e){ const h=rhHeld; rhHeld=null; if(!h||!h.src) return; const now=actx.currentTime, g=h.src._g;
+  try{ rmHold(g.gain,now); g.gain.setTargetAtTime(0,now,0.03); h.src.stop(now+0.2); }catch(x){}
+  const r=RT&&RT.rh; if(r&&r.ups&&h.i!=null) r.ups[h.i]=Math.max(0.05,rhNow(e)-h.t); }
+function rhFinish(){ rhHoldEnd();
   const r=RT&&RT.rh; if(!r||r.state==='done'||r.state==='ready') return;
   const p=RT.pat, spt=rhSpt(p.m)*1000, beat=p.m.len[0]*spt;
   const exp=p.onsets.map(t=>t*spt), taps=r.t0==null?[]:r.taps.map(t=>(t-r.t0)*1000).filter(t=>t>-beat/2);
@@ -9835,7 +9849,7 @@ function rhFinish(){
 function rhPlay(which,pat){
   const p=pat||RT&&RT.pat; if(!p||!ensureAudio()) return; rmStop();
   const go=()=>{ const spt=rhSpt(p.m), t0=actx.currentTime+0.15; rhClicks(p,t0,0,true);
-    if(which==='yours') (RT.rh&&RT.rh.tapsMs||[]).forEach(t=>rmVoice(72,t0+t/1000,0.8,0.18,0.2));
+    if(which==='yours'){ const r=RT.rh||{}, off=(r.taps&&r.taps.length?r.taps.length:0)-(r.tapsMs||[]).length; (r.tapsMs||[]).forEach((t,i)=>rmVoice(72,t0+t/1000,0.8,Math.min(1.2,(r.ups&&r.ups[i+off])||0.18),0.12)); }
     else p.onIdx.forEach(i=>{ let d=p.ev[i].d, j=i; while(p.ev[j].tie&&j+1<p.ev.length){ j++; d+=p.ev[j].d; } rmVoice(72,t0+p.starts[i]*spt,0.8,Math.min(1.2,0.85*d*spt),0.2); }); };
   if(RM.set.sound==='piano'&&!rmSampled){ const w=rmLoadPiano(); if(w){ w.then(()=>{ rmSampled=true; go(); }); return; } }
   go();
@@ -9882,7 +9896,7 @@ function rmScaleCardHtml(c,shown){
   let h=`<div class="wcard vcard rcard rtcard"><div class="rset">${RM_ICON.book} ${esc(set.name)}</div>`;
   if(c.form==='f'){
     const ok=shown&&rmFormRight(c,RT.fsel);
-    h+=`<div class="rqq"><span>${esc(nm)}: which degrees? Mark them against the major scale (1 2 3 4 5 6 7).</span></div>`+rmFormGrid(c,RT.fsel,shown);
+    h+=`<div class="rqq"><span>${esc(nm)}: which degrees? Mark each one as a degree of the major scale, flat or sharp where it differs.</span></div>`+rmFormGrid(c,RT.fsel,shown);
     if(!shown) h+=`<button type="button" class="btn primary" data-rmact="fcheck">Check</button>`;
     else h+=`<div class="rwhy ${ok?'ok':'no'}"><b>${ok?'Right.':'Not quite.'}</b> ${esc(nm)} is ${esc(x.deg.join(' '))}. ${esc(FORM_NOTE[c.scale]||'')}</div><button type="button" class="btn primary" data-rmact="next">Next</button>`;
   }else{
@@ -9898,6 +9912,8 @@ function rmTrainHtml(){
   h+=`<div class="vgoal"><div class="vbar"><i style="width:${Math.min(100,Math.round(n/goal*100))}%"></i></div><div class="vgl"><span>Daily goal</span><span class="mono">${n} / ${goal}</span></div></div>`;
   { const m=RM.set.mode, all=rmDueAll(m), cap=rmDueCap(m), nl=rmModes(m).reduce((a,x)=>a+(rmItems(x).some(k=>!RM.p[k])?rmNewLeft(x):0),0);
     h+=`<div class="queue"><span><b class="mono">${cap}</b> ${cap===1?'review':'reviews'} today${all>cap?` <small>(${all-cap} more wait for the next days${cap||nl?'':'; going on brings them forward'})</small>`:''}</span><span><b class="mono">${nl}</b> new left today</span></div>`;
+    { const ms=rmModes(m), pl=ms.map(x=>rmPlan(x)), rv=pl.reduce((a,x)=>a+x.rev,0), nw=pl.reduce((a,x)=>a+x.nw,0), nm={ear:'ear training',read:'reading',rhythm:'rhythm'}[m];
+      h+=`<div class="hint">Today’s plan${nm?` for ${nm}`:''}: ${rv} ${rv===1?'review':'reviews'} + ${nw} new${nm?`, its share of the ${goal} a day`:` = ${rv+nw}`}. The goal bar counts every answer in Read music, retries of missed cards and practice included. A missed card stays due, and counted, until you get it right.</div>`; }
     if(m==='today') h+=`<div class="hint">Today mixes ear training, reading and rhythm, about half of it ear: one session for the day. The other tabs train one thing at a time.</div>`;
     if(m==='ear'||m==='today') h+=rmEarPathHtml(); }
   if(RM_CELEBRATE||n>=goal&&RM_CONT!==romeDay()&&!(RT&&RT.phase==='shown')) return h+rmGoalHtml();
@@ -10202,7 +10218,7 @@ function rmIvHtml(){
   return h+'</article>';
 }
 function rmIvClick(t){
-  const {id,dir}=RMV;
+  const {id,dir}=RMV; if(!t.dataset.rmivqa) rmStop(0.05);   // a new sound never plays over the one before
   if(t.dataset.rmivp){ const w=t.dataset.rmivp, ps=rmIvPair(id,dir,w==='rnd'); rmPlay(ps,w==='both'?'block':'seq',0,false); return; }
   if(t.dataset.rmivtune){ const tune=RM_TUNES[t.dataset.rmivtune]; if(tune) rmTune(tune); else rmPlay(rmIvPair(id,dir),'seq',0,false); return; }
   if(t.dataset.rmivn){ rmPlay(rmIvPair(t.dataset.rmivn,dir),'seq',0,false); return; }
@@ -10356,6 +10372,8 @@ $('rmbody').addEventListener('click',e=>{
   if(t.hasAttribute('data-rmtap')){ if(RT&&RT.phase==='ask') rmReveal(); else rmJudge(true); }
 });
 $('rmbody').addEventListener('pointerdown',e=>{ if(e.target.closest('[data-rhpad]')){ e.preventDefault(); rhTap(e); } });
+addEventListener('pointerup',e=>{ if(rhHeld) rhHoldEnd(e); }); addEventListener('pointercancel',e=>{ if(rhHeld) rhHoldEnd(e); });
+addEventListener('keyup',e=>{ if(e.key===' '&&rhHeld) rhHoldEnd(e); });
 $('rmbody').addEventListener('click',e=>{
   const t=e.target.closest('[data-rhplay],[data-rhact],[data-rhtempo]'); if(!t) return; e.stopPropagation();
   if(t.dataset.rhplay) rhPlay(t.dataset.rhplay); else if(t.dataset.rhtempo) rhTempo(+t.dataset.rhtempo); else if(t.dataset.rhact==='again'){ RT.rh={state:'ready'}; rhStart(true); }
