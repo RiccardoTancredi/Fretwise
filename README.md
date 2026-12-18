@@ -160,7 +160,7 @@ Paintings are limited to painters who died more than 70 years ago, because the r
 
 ## Daily plan
 
-Every section with reviews (Read music, Conjugate, Words, Paintings) has one setting: how many cards, forms, words or works a day. Reviews come first, the least known and longest due first, as many as were due at the start of the day; new ones fill the rest, so the two add up to the number. While reviews pile up, new ones keep a share that depends on that backlog: a third when it is under half the day, a quarter under a whole day, an eighth under two days, a tenth beyond. Past the number the rest wait for the next days, anything missed today comes back anyway, and carrying on after the number brings the waiting reviews forward before any practice. The Words number used to count only new words; it was tripled once (15 to 60) when it came to count reviews too.
+Read music and Conjugate have one setting: how many cards or forms a day. Reviews come first, the least known and longest due first, as many as were due at the start of the day; new ones fill the rest, so the two add up to the number. While reviews pile up, new ones keep a share that depends on that backlog: a third when it is under half the day, a quarter under a whole day, an eighth under two days, a tenth beyond. Past the number the rest wait for the next days, anything missed today comes back anyway, and carrying on after the number brings the waiting reviews forward before any practice. Words and Paintings keep Review and Learn new apart: their number is new words or works a day, and Review always brings back everything due.
 
 ## Streaks
 
