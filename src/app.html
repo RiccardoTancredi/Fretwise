@@ -4095,12 +4095,14 @@ const queueHtml=(due,left,max)=>`<div class="queue"><span><b class="mono">${due}
 // cards take a share of the day that shrinks as the backlog grows (a third when caught up, a tenth when far behind),
 // so the day stays the same size and a backlog melts instead of piling up. backlog: what was due at the start of
 // the day (due now plus reviewed today); fresh: how many new cards there are to take
+// New cards are guaranteed their share; the reviews take the rest, as many as are due; whatever room is left goes to new cards,
+// so reviews + new make the whole number whenever there are enough new cards.
 function dayPlan(B,backlog,fresh){
-  B=Math.max(1,B); const share=backlog<=B/2?1/3:backlog<=B?1/4:backlog<=2*B?1/8:1/10;
-  const nw=Math.min(fresh==null?Infinity:fresh,Math.max(1,Math.round(B*share)));
-  return {nw,rev:Math.max(0,B-nw)};
+  B=Math.max(1,B); const share=backlog<=B/2?1/3:backlog<=B?1/4:backlog<=2*B?1/8:1/10, f=fresh==null?Infinity:fresh;
+  const rev=Math.max(0,Math.min(backlog,B-Math.min(f,Math.max(1,Math.round(B*share)))));
+  return {nw:Math.max(0,Math.min(f,B-rev)),rev};
 }
-const dayPlanHint=what=>`Reviews first, the least known first; new ${what} take a share that shrinks while reviews pile up (a third of the day when you are caught up, a tenth when far behind) and grows again as they clear. Past the number, the rest wait for the next days; anything missed today comes back anyway.`;
+const dayPlanHint=what=>`Reviews first, the least known first, and new ${what} fill the rest of the day. While reviews pile up, new ${what} keep a share that shrinks (a third of the day when you are nearly caught up, a tenth when far behind). Past the number, the rest wait for the next days, and anything missed today comes back anyway; carry on after the number and the waiting reviews come forward.`;
 const startOfDay=t=>{ const d=new Date(t); d.setHours(0,0,0,0); return d.getTime(); };
 const learnedToday=lang=>{ const t0=startOfDay(Date.now()); return Object.values(WP.p[lang]||{}).filter(v=>(v.learned||0)>=t0).length; };
 // the day's words: reviews first, then new ones, from the one number
@@ -5148,7 +5150,107 @@ const V_ES_VERBS=[
   {inf:'disolver',it:'sciogliere',part:'disuelto',t:{pres:'disuelvo disuelves disuelve disolvemos disolvéis disuelven',spres:'disuelva disuelvas disuelva disolvamos disolváis disuelvan',imp:'- disuelve disuelva disolvamos disolved disuelvan'}},
   {inf:'gestionar',it:'gestire'},
   {inf:'excluir',it:'escludere',ger:'excluyendo',t:{pres:'excluyo excluyes excluye excluimos excluís excluyen',pret:'excluí excluiste excluyó excluimos excluisteis excluyeron',spres:'excluya excluyas excluya excluyamos excluyáis excluyan',sira:'excluyera excluyeras excluyera excluyéramos excluyerais excluyeran',sise:'excluyese excluyeses excluyese excluyésemos excluyeseis excluyesen',imp:'- excluye excluya excluyamos excluid excluyan'}},
-  {inf:'tropezar',it:'inciampare',t:{pres:'tropiezo tropiezas tropieza tropezamos tropezáis tropiezan',pret:'tropecé tropezaste tropezó tropezamos tropezasteis tropezaron',spres:'tropiece tropieces tropiece tropecemos tropecéis tropiecen',imp:'- tropieza tropiece tropecemos tropezad tropiecen'}}
+  {inf:'tropezar',it:'inciampare',t:{pres:'tropiezo tropiezas tropieza tropezamos tropezáis tropiezan',pret:'tropecé tropezaste tropezó tropezamos tropezasteis tropezaron',spres:'tropiece tropieces tropiece tropecemos tropecéis tropiecen',imp:'- tropieza tropiece tropecemos tropezad tropiecen'}},
+  {inf:'encaminar',it:'incamminare, indirizzare'},
+  {inf:'aludir',it:'alludere'},
+  {inf:'adornar',it:'adornare'},
+  {inf:'atar',it:'legare'},
+  {inf:'tolerar',it:'tollerare'},
+  {inf:'compensar',it:'compensare'},
+  {inf:'emocionar',it:'emozionare'},
+  {inf:'bloquear',it:'bloccare'},
+  {inf:'exagerar',it:'esagerare'},
+  {inf:'preceder',it:'precedere'},
+  {inf:'barrer',it:'spazzare'},
+  {inf:'disculpar',it:'scusare'},
+  {inf:'parir',it:'partorire'},
+  {inf:'alentar',it:'incoraggiare',t:{pres:'aliento alientas alienta alentamos alentáis alientan',spres:'aliente alientes aliente alentemos alentéis alienten',imp:'- alienta aliente alentemos alentad alienten'}},
+  {inf:'involucrar',it:'coinvolgere'},
+  {inf:'remitir',it:'inviare, rimettere'},
+  {inf:'abundar',it:'abbondare'},
+  {inf:'tejer',it:'tessere, lavorare a maglia'},
+  {inf:'inundar',it:'inondare'},
+  {inf:'reponer',it:'rimettere, sostituire',fs:'repondr',part:'repuesto',t:{pres:'repongo repones repone reponemos reponéis reponen',pret:'repuse repusiste repuso repusimos repusisteis repusieron',spres:'reponga repongas reponga repongamos repongáis repongan',sira:'repusiera repusieras repusiera repusiéramos repusierais repusieran',sise:'repusiese repusieses repusiese repusiésemos repusieseis repusiesen',imp:'- repón reponga repongamos reponed repongan'}},
+  {inf:'murmurar',it:'mormorare'},
+  {inf:'manipular',it:'manipolare'},
+  {inf:'intercambiar',it:'scambiare'},
+  {inf:'reinar',it:'regnare'},
+  {inf:'replicar',it:'replicare',t:{pret:'repliqué replicaste replicó replicamos replicasteis replicaron',spres:'replique repliques replique repliquemos repliquéis repliquen',imp:'- replica replique repliquemos replicad repliquen'}},
+  {inf:'suspirar',it:'sospirare'},
+  {inf:'velar',it:'vegliare'},
+  {inf:'complacer',it:'compiacere',t:{pres:'complazco complaces complace complacemos complacéis complacen',spres:'complazca complazcas complazca complazcamos complazcáis complazcan',imp:'- complace complazca complazcamos complaced complazcan'}},
+  {inf:'pecar',it:'peccare',t:{pret:'pequé pecaste pecó pecamos pecasteis pecaron',spres:'peque peques peque pequemos pequéis pequen',imp:'- peca peque pequemos pecad pequen'}},
+  {inf:'preservar',it:'preservare'},
+  {inf:'destrozar',it:'distruggere, fare a pezzi',t:{pret:'destrocé destrozaste destrozó destrozamos destrozasteis destrozaron',spres:'destroce destroces destroce destrocemos destrocéis destrocen',imp:'- destroza destroce destrocemos destrozad destrocen'}},
+  {inf:'alquilar',it:'affittare, noleggiare'},
+  {inf:'bostezar',it:'sbadigliare',t:{pret:'bostecé bostezaste bostezó bostezamos bostezasteis bostezaron',spres:'bostece bosteces bostece bostecemos bostecéis bostecen',imp:'- bosteza bostece bostecemos bostezad bostecen'}},
+  {inf:'meditar',it:'meditare'},
+  {inf:'paralizar',it:'paralizzare',t:{pret:'paralicé paralizaste paralizó paralizamos paralizasteis paralizaron',spres:'paralice paralices paralice paralicemos paralicéis paralicen',imp:'- paraliza paralice paralicemos paralizad paralicen'}},
+  {inf:'acoger',it:'accogliere',t:{pres:'acojo acoges acoge acogemos acogéis acogen',spres:'acoja acojas acoja acojamos acojáis acojan',imp:'- acoge acoja acojamos acoged acojan'}},
+  {inf:'ligar',it:'legare; rimorchiare',t:{pret:'ligué ligaste ligó ligamos ligasteis ligaron',spres:'ligue ligues ligue liguemos liguéis liguen',imp:'- liga ligue liguemos ligad liguen'}},
+  {inf:'exclamar',it:'esclamare'},
+  {inf:'emerger',it:'emergere',t:{pres:'emerjo emerges emerge emergemos emergéis emergen',spres:'emerja emerjas emerja emerjamos emerjáis emerjan',imp:'- emerge emerja emerjamos emerged emerjan'}},
+  {inf:'acertar',it:'indovinare, azzeccare',t:{pres:'acierto aciertas acierta acertamos acertáis aciertan',spres:'acierte aciertes acierte acertemos acertéis acierten',imp:'- acierta acierte acertemos acertad acierten'}},
+  {inf:'evocar',it:'evocare',t:{pret:'evoqué evocaste evocó evocamos evocasteis evocaron',spres:'evoque evoques evoque evoquemos evoquéis evoquen',imp:'- evoca evoque evoquemos evocad evoquen'}},
+  {inf:'expandir',it:'espandere'},
+  {inf:'detallar',it:'dettagliare'},
+  {inf:'verter',it:'versare',t:{pres:'vierto viertes vierte vertemos vertéis vierten',spres:'vierta viertas vierta vertamos vertáis viertan',imp:'- vierte vierta vertamos verted viertan'}},
+  {inf:'batir',it:'battere, sbattere'},
+  {inf:'acentuar',it:'accentuare',t:{pres:'acentúo acentúas acentúa acentuamos acentuáis acentúan',spres:'acentúe acentúes acentúe acentuemos acentuéis acentúen',imp:'- acentúa acentúe acentuemos acentuad acentúen'}},
+  {inf:'soplar',it:'soffiare'},
+  {inf:'disfrazar',it:'travestire, mascherare',t:{pret:'disfracé disfrazaste disfrazó disfrazamos disfrazasteis disfrazaron',spres:'disfrace disfraces disfrace disfracemos disfracéis disfracen',imp:'- disfraza disfrace disfracemos disfrazad disfracen'}},
+  {inf:'maldecir',it:'maledire',ger:'maldiciendo',t:{pres:'maldigo maldices maldice maldecimos maldecís maldicen',pret:'maldije maldijiste maldijo maldijimos maldijisteis maldijeron',spres:'maldiga maldigas maldiga maldigamos maldigáis maldigan',sira:'maldijera maldijeras maldijera maldijéramos maldijerais maldijeran',sise:'maldijese maldijeses maldijese maldijésemos maldijeseis maldijesen',imp:'- maldice maldiga maldigamos maldecid maldigan'}},
+  {inf:'deducir',it:'dedurre',t:{pres:'deduzco deduces deduce deducimos deducís deducen',pret:'deduje dedujiste dedujo dedujimos dedujisteis dedujeron',spres:'deduzca deduzcas deduzca deduzcamos deduzcáis deduzcan',sira:'dedujera dedujeras dedujera dedujéramos dedujerais dedujeran',sise:'dedujese dedujeses dedujese dedujésemos dedujeseis dedujesen',imp:'- deduce deduzca deduzcamos deducid deduzcan'}},
+  {inf:'sudar',it:'sudare'},
+  {inf:'mojar',it:'bagnare'},
+  {inf:'despreciar',it:'disprezzare'},
+  {inf:'insultar',it:'insultare'},
+  {inf:'alegar',it:'addurre, sostenere',t:{pret:'alegué alegaste alegó alegamos alegasteis alegaron',spres:'alegue alegues alegue aleguemos aleguéis aleguen',imp:'- alega alegue aleguemos alegad aleguen'}},
+  {inf:'enredar',it:'aggrovigliare'},
+  {inf:'restaurar',it:'restaurare'},
+  {inf:'revolver',it:'mescolare, rovistare',part:'revuelto',t:{pres:'revuelvo revuelves revuelve revolvemos revolvéis revuelven',spres:'revuelva revuelvas revuelva revolvamos revolváis revuelvan',imp:'- revuelve revuelva revolvamos revolved revuelvan'}},
+  {inf:'rozar',it:'sfiorare',t:{pret:'rocé rozaste rozó rozamos rozasteis rozaron',spres:'roce roces roce rocemos rocéis rocen',imp:'- roza roce rocemos rozad rocen'}},
+  {inf:'suscitar',it:'suscitare'},
+  {inf:'equivaler',it:'equivalere',fs:'equivaldr',t:{pres:'equivalgo equivales equivale equivalemos equivaléis equivalen',spres:'equivalga equivalgas equivalga equivalgamos equivalgáis equivalgan',imp:'- equivale equivalga equivalgamos equivaled equivalgan'}},
+  {inf:'debilitar',it:'indebolire'},
+  {inf:'hervir',it:'bollire',ger:'hirviendo',t:{pres:'hiervo hierves hierve hervimos hervís hierven',pret:'herví herviste hirvió hervimos hervisteis hirvieron',spres:'hierva hiervas hierva hirvamos hirváis hiervan',sira:'hirviera hirvieras hirviera hirviéramos hirvierais hirvieran',sise:'hirviese hirvieses hirviese hirviésemos hirvieseis hirviesen',imp:'- hierve hierva hirvamos hervid hiervan'}},
+  {inf:'derramar',it:'versare, rovesciare'},
+  {inf:'demandar',it:'fare causa a, richiedere'},
+  {inf:'estornudar',it:'starnutire'},
+  {inf:'persistir',it:'persistere'},
+  {inf:'ocasionar',it:'causare'},
+  {inf:'cazar',it:'cacciare',t:{pret:'cacé cazaste cazó cazamos cazasteis cazaron',spres:'cace caces cace cacemos cacéis cacen',imp:'- caza cace cacemos cazad cacen'}},
+  {inf:'filtrar',it:'filtrare'},
+  {inf:'anular',it:'annullare'},
+  {inf:'afrontar',it:'affrontare'},
+  {inf:'predicar',it:'predicare',t:{pret:'prediqué predicaste predicó predicamos predicasteis predicaron',spres:'predique prediques predique prediquemos prediquéis prediquen',imp:'- predica predique prediquemos predicad prediquen'}},
+  {inf:'traicionar',it:'tradire'},
+  {inf:'reconstruir',it:'ricostruire',ger:'reconstruyendo',t:{pres:'reconstruyo reconstruyes reconstruye reconstruimos reconstruís reconstruyen',pret:'reconstruí reconstruiste reconstruyó reconstruimos reconstruisteis reconstruyeron',spres:'reconstruya reconstruyas reconstruya reconstruyamos reconstruyáis reconstruyan',sira:'reconstruyera reconstruyeras reconstruyera reconstruyéramos reconstruyerais reconstruyeran',sise:'reconstruyese reconstruyeses reconstruyese reconstruyésemos reconstruyeseis reconstruyesen',imp:'- reconstruye reconstruya reconstruyamos reconstruid reconstruyan'}},
+  {inf:'arrebatar',it:'strappare'},
+  {inf:'tornar',it:'tornare; trasformare'},
+  {inf:'resucitar',it:'resuscitare'},
+  {inf:'transferir',it:'trasferire',ger:'transfiriendo',t:{pres:'transfiero transfieres transfiere transferimos transferís transfieren',pret:'transferí transferiste transfirió transferimos transferisteis transfirieron',spres:'transfiera transfieras transfiera transfiramos transfiráis transfieran',sira:'transfiriera transfirieras transfiriera transfiriéramos transfirierais transfirieran',sise:'transfiriese transfirieses transfiriese transfiriésemos transfirieseis transfiriesen',imp:'- transfiere transfiera transfiramos transferid transfieran'}},
+  {inf:'presumir',it:'vantarsi, presumere'},
+  {inf:'sustentar',it:'sostenere'},
+  {inf:'actualizar',it:'aggiornare',t:{pret:'actualicé actualizaste actualizó actualizamos actualizasteis actualizaron',spres:'actualice actualices actualice actualicemos actualicéis actualicen',imp:'- actualiza actualice actualicemos actualizad actualicen'}},
+  {inf:'remover',it:'mescolare, rimuovere',t:{pres:'remuevo remueves remueve removemos removéis remueven',spres:'remueva remuevas remueva removamos remováis remuevan',imp:'- remueve remueva removamos removed remuevan'}},
+  {inf:'contradecir',it:'contraddire',ger:'contradiciendo',part:'contradicho',t:{pres:'contradigo contradices contradice contradecimos contradecís contradicen',pret:'contradije contradijiste contradijo contradijimos contradijisteis contradijeron',spres:'contradiga contradigas contradiga contradigamos contradigáis contradigan',sira:'contradijera contradijeras contradijera contradijéramos contradijerais contradijeran',sise:'contradijese contradijeses contradijese contradijésemos contradijeseis contradijesen',imp:'- contradice contradiga contradigamos contradecid contradigan'}},
+  {inf:'asimilar',it:'assimilare'},
+  {inf:'interrogar',it:'interrogare',t:{pret:'interrogué interrogaste interrogó interrogamos interrogasteis interrogaron',spres:'interrogue interrogues interrogue interroguemos interroguéis interroguen',imp:'- interroga interrogue interroguemos interrogad interroguen'}},
+  {inf:'vibrar',it:'vibrare'},
+  {inf:'ensayar',it:'provare'},
+  {inf:'trepar',it:'arrampicarsi'},
+  {inf:'almacenar',it:'immagazzinare'},
+  {inf:'rematar',it:'finire, rifinire'},
+  {inf:'consolar',it:'consolare',t:{pres:'consuelo consuelas consuela consolamos consoláis consuelan',spres:'consuele consueles consuele consolemos consoléis consuelen',imp:'- consuela consuele consolemos consolad consuelen'}},
+  {inf:'frecuentar',it:'frequentare'},
+  {inf:'ilustrar',it:'illustrare'},
+  {inf:'suprimir',it:'sopprimere'},
+  {inf:'movilizar',it:'mobilitare',t:{pret:'movilicé movilizaste movilizó movilizamos movilizasteis movilizaron',spres:'movilice movilices movilice movilicemos movilicéis movilicen',imp:'- moviliza movilice movilicemos movilizad movilicen'}},
+  {inf:'honrar',it:'onorare'},
+  {inf:'regar',it:'innaffiare',t:{pres:'riego riegas riega regamos regáis riegan',pret:'regué regaste regó regamos regasteis regaron',spres:'riegue riegues riegue reguemos reguéis rieguen',imp:'- riega riegue reguemos regad rieguen'}},
+  {inf:'chupar',it:'succhiare'},
+  {inf:'reportar',it:'riportare, comportare'}
 ];;
 const V_FR_END={
   er:{pres:['e','es','e','ons','ez','ent'],impf:['ais','ais','ait','ions','iez','aient'],ps:['ai','as','a','âmes','âtes','èrent'],
@@ -5982,7 +6084,107 @@ const V_FR_VERBS=[
   {inf:'dissoudre',it:'sciogliere',ger:'dissolvant',part:'dissous',t:{pres:'dissous dissous dissout dissolvons dissolvez dissolvent',impf:'dissolvais dissolvais dissolvait dissolvions dissolviez dissolvaient',ps:'dissolus dissolus dissolut dissolûmes dissolûtes dissolurent',spres:'dissolve dissolves dissolve dissolvions dissolviez dissolvent',simp:'dissolusse dissolusses dissolût dissolussions dissolussiez dissolussent',imp:'- dissous - dissolvons dissolvez -'}},
   {inf:'manier',it:'maneggiare, gestire'},
   {inf:'exclure',it:'escludere',part:'exclu',t:{pres:'exclus exclus exclut excluons excluez excluent',ps:'exclus exclus exclut exclûmes exclûtes exclurent',simp:'exclusse exclusses exclût exclussions exclussiez exclussent'}},
-  {inf:'trébucher',it:'inciampare'}
+  {inf:'trébucher',it:'inciampare'},
+  {inf:'acheminer',it:'incamminare, indirizzare'},
+  {inf:'insinuer',it:'insinuare, alludere'},
+  {inf:'orner',it:'adornare'},
+  {inf:'ligoter',it:'legare'},
+  {inf:'tolérer',it:'tollerare',fs:'tolèrer',t:{pres:'tolère tolères tolère tolérons tolérez tolèrent',spres:'tolère tolères tolère tolérions tolériez tolèrent',imp:'- tolère - tolérons tolérez -'}},
+  {inf:'compenser',it:'compensare'},
+  {inf:'émouvoir',it:'emozionare',fs:'émouvr',part:'ému',t:{pres:'émeus émeus émeut émouvons émouvez émeuvent',ps:'émus émus émut émûmes émûtes émurent',spres:'émeuve émeuves émeuve émouvions émouviez émeuvent',simp:'émusse émusses émût émussions émussiez émussent',imp:'- émeus - émouvons émouvez -'}},
+  {inf:'bloquer',it:'bloccare'},
+  {inf:'exagérer',it:'esagerare',fs:'exagèrer',t:{pres:'exagère exagères exagère exagérons exagérez exagèrent',spres:'exagère exagères exagère exagérions exagériez exagèrent',imp:'- exagère - exagérons exagérez -'}},
+  {inf:'précéder',it:'precedere',fs:'précèder',t:{pres:'précède précèdes précède précédons précédez précèdent',spres:'précède précèdes précède précédions précédiez précèdent',imp:'- précède - précédons précédez -'}},
+  {inf:'balayer',it:'spazzare'},
+  {inf:'excuser',it:'scusare'},
+  {inf:'accoucher',it:'partorire'},
+  {inf:'exhorter',it:'esortare, incoraggiare'},
+  {inf:'mêler',it:'mescolare, coinvolgere'},
+  {inf:'remettre',it:'inviare, rimettere',part:'remis',t:{pres:'remets remets remet remettons remettez remettent',ps:'remis remis remit remîmes remîtes remirent',simp:'remisse remisses remît remissions remissiez remissent',imp:'- remets - remettons remettez -'}},
+  {inf:'abonder',it:'abbondare'},
+  {inf:'tisser',it:'tessere, lavorare a maglia'},
+  {inf:'inonder',it:'inondare'},
+  {inf:'replacer',it:'rimettere a posto, sostituire',ger:'replaçant',t:{pres:'replace replaces replace replaçons replacez replacent',impf:'replaçais replaçais replaçait replacions replaciez replaçaient',ps:'replaçai replaças replaça replaçâmes replaçâtes replacèrent',simp:'replaçasse replaçasses replaçât replaçassions replaçassiez replaçassent',imp:'- replace - replaçons replacez -'}},
+  {inf:'murmurer',it:'mormorare'},
+  {inf:'manipuler',it:'manipolare'},
+  {inf:'échanger',it:'scambiare',ger:'échangeant',t:{pres:'échange échanges échange échangeons échangez échangent',impf:'échangeais échangeais échangeait échangions échangiez échangeaient',ps:'échangeai échangeas échangea échangeâmes échangeâtes échangèrent',simp:'échangeasse échangeasses échangeât échangeassions échangeassiez échangeassent',imp:'- échange - échangeons échangez -'}},
+  {inf:'régner',it:'regnare',fs:'règner',t:{pres:'règne règnes règne régnons régnez règnent',spres:'règne règnes règne régnions régniez règnent',imp:'- règne - régnons régnez -'}},
+  {inf:'rétorquer',it:'ribattere'},
+  {inf:'soupirer',it:'sospirare'},
+  {inf:'veiller',it:'vegliare'},
+  {inf:'complaire',it:'compiacere',ger:'complaisant',part:'complu',t:{pres:'complais complais complaît complaisons complaisez complaisent',impf:'complaisais complaisais complaisait complaisions complaisiez complaisaient',ps:'complus complus complut complûmes complûtes complurent',spres:'complaise complaises complaise complaisions complaisiez complaisent',simp:'complusse complusses complût complussions complussiez complussent',imp:'- complais - complaisons complaisez -'}},
+  {inf:'pécher',it:'peccare',fs:'pècher',t:{pres:'pèche pèches pèche péchons péchez pèchent',spres:'pèche pèches pèche péchions péchiez pèchent',imp:'- pèche - péchons péchez -'}},
+  {inf:'préserver',it:'preservare'},
+  {inf:'saccager',it:'devastare',ger:'saccageant',t:{pres:'saccage saccages saccage saccageons saccagez saccagent',impf:'saccageais saccageais saccageait saccagions saccagiez saccageaient',ps:'saccageai saccageas saccagea saccageâmes saccageâtes saccagèrent',simp:'saccageasse saccageasses saccageât saccageassions saccageassiez saccageassent',imp:'- saccage - saccageons saccagez -'}},
+  {inf:'louer',it:'affittare, noleggiare; lodare'},
+  {inf:'bâiller',it:'sbadigliare'},
+  {inf:'méditer',it:'meditare'},
+  {inf:'paralyser',it:'paralizzare'},
+  {inf:'abriter',it:'ospitare, riparare'},
+  {inf:'lier',it:'legare'},
+  {inf:'clamer',it:'proclamare, gridare'},
+  {inf:'émerger',it:'emergere',ger:'émergeant',t:{pres:'émerge émerges émerge émergeons émergez émergent',impf:'émergeais émergeais émergeait émergions émergiez émergeaient',ps:'émergeai émergeas émergea émergeâmes émergeâtes émergèrent',simp:'émergeasse émergeasses émergeât émergeassions émergeassiez émergeassent',imp:'- émerge - émergeons émergez -'}},
+  {inf:'cibler',it:'mirare a, puntare su'},
+  {inf:'évoquer',it:'evocare'},
+  {inf:'dilater',it:'dilatare'},
+  {inf:'détailler',it:'dettagliare'},
+  {inf:'déverser',it:'riversare'},
+  {inf:'fouetter',it:'frustare, sbattere'},
+  {inf:'accentuer',it:'accentuare'},
+  {inf:'souffler',it:'soffiare'},
+  {inf:'déguiser',it:'travestire, mascherare'},
+  {inf:'maudire',it:'maledire',ger:'maudissant',part:'maudit',t:{pres:'maudis maudis maudit maudissons maudissez maudissent',impf:'maudissais maudissais maudissait maudissions maudissiez maudissaient',ps:'maudis maudis maudit maudîmes maudîtes maudirent',spres:'maudisse maudisses maudisse maudissions maudissiez maudissent',simp:'maudisse maudisses maudît maudissions maudissiez maudissent',imp:'- maudis - maudissons maudissez -'}},
+  {inf:'déduire',it:'dedurre',ger:'déduisant',part:'déduit',t:{pres:'déduis déduis déduit déduisons déduisez déduisent',impf:'déduisais déduisais déduisait déduisions déduisiez déduisaient',ps:'déduisis déduisis déduisit déduisîmes déduisîtes déduisirent',spres:'déduise déduises déduise déduisions déduisiez déduisent',simp:'déduisisse déduisisses déduisît déduisissions déduisissiez déduisissent',imp:'- déduis - déduisons déduisez -'}},
+  {inf:'suer',it:'sudare'},
+  {inf:'tremper',it:'inzuppare, bagnare'},
+  {inf:'mépriser',it:'disprezzare'},
+  {inf:'insulter',it:'insultare'},
+  {inf:'alléguer',it:'addurre, sostenere',fs:'allèguer',t:{pres:'allègue allègues allègue alléguons alléguez allèguent',spres:'allègue allègues allègue alléguions alléguiez allèguent',imp:'- allègue - alléguons alléguez -'}},
+  {inf:'emmêler',it:'aggrovigliare'},
+  {inf:'restaurer',it:'restaurare'},
+  {inf:'remuer',it:'mescolare, muovere'},
+  {inf:'frôler',it:'sfiorare'},
+  {inf:'susciter',it:'suscitare'},
+  {inf:'équivaloir',it:'equivalere',fs:'équivaudr',t:{pres:'équivaux équivaux équivaut équivalons équivalez équivalent',spres:'équivaille équivailles équivaille équivalions équivaliez équivaillent',imp:'- équivaux - équivalons équivalez -'}},
+  {inf:'affaiblir',it:'indebolire'},
+  {inf:'bouillir',it:'bollire',cls:'ir3',t:{pres:'bous bous bout bouillons bouillez bouillent',imp:'- bous - bouillons bouillez -'}},
+  {inf:'répandre',it:'versare, rovesciare'},
+  {inf:'revendiquer',it:'rivendicare'},
+  {inf:'éternuer',it:'starnutire'},
+  {inf:'persister',it:'persistere'},
+  {inf:'amener',it:'portare, causare',fs:'amèner',t:{pres:'amène amènes amène amenons amenez amènent',spres:'amène amènes amène amenions ameniez amènent',imp:'- amène - amenons amenez -'}},
+  {inf:'chasser',it:'cacciare'},
+  {inf:'filtrer',it:'filtrare'},
+  {inf:'annuler',it:'annullare'},
+  {inf:'braver',it:'sfidare, affrontare'},
+  {inf:'prêcher',it:'predicare'},
+  {inf:'trahir',it:'tradire'},
+  {inf:'reconstruire',it:'ricostruire',ger:'reconstruisant',part:'reconstruit',t:{pres:'reconstruis reconstruis reconstruit reconstruisons reconstruisez reconstruisent',impf:'reconstruisais reconstruisais reconstruisait reconstruisions reconstruisiez reconstruisaient',ps:'reconstruisis reconstruisis reconstruisit reconstruisîmes reconstruisîtes reconstruisirent',spres:'reconstruise reconstruises reconstruise reconstruisions reconstruisiez reconstruisent',simp:'reconstruisisse reconstruisisses reconstruisît reconstruisissions reconstruisissiez reconstruisissent',imp:'- reconstruis - reconstruisons reconstruisez -'}},
+  {inf:'ravir',it:'rapire, incantare'},
+  {inf:'métamorphoser',it:'trasformare'},
+  {inf:'ressusciter',it:'resuscitare'},
+  {inf:'transposer',it:'trasporre'},
+  {inf:'présumer',it:'vantarsi, presumere'},
+  {inf:'étayer',it:'puntellare, sostenere'},
+  {inf:'actualiser',it:'aggiornare'},
+  {inf:'ôter',it:'togliere'},
+  {inf:'contredire',it:'contraddire',ger:'contredisant',part:'contredit',t:{pres:'contredis contredis contredit contredisons contredisez contredisent',impf:'contredisais contredisais contredisait contredisions contredisiez contredisaient',ps:'contredis contredis contredit contredîmes contredîtes contredirent',spres:'contredise contredises contredise contredisions contredisiez contredisent',simp:'contredisse contredisses contredît contredissions contredissiez contredissent',imp:'- contredis - contredisons contredisez -'}},
+  {inf:'assimiler',it:'assimilare'},
+  {inf:'interroger',it:'interrogare',ger:'interrogeant',t:{pres:'interroge interroges interroge interrogeons interrogez interrogent',impf:'interrogeais interrogeais interrogeait interrogions interrogiez interrogeaient',ps:'interrogeai interrogeas interrogea interrogeâmes interrogeâtes interrogèrent',simp:'interrogeasse interrogeasses interrogeât interrogeassions interrogeassiez interrogeassent',imp:'- interroge - interrogeons interrogez -'}},
+  {inf:'vibrer',it:'vibrare'},
+  {inf:'tester',it:'provare, testare'},
+  {inf:'escalader',it:'scalare'},
+  {inf:'stocker',it:'immagazzinare'},
+  {inf:'achever',it:'portare a termine',fs:'achèver',t:{pres:'achève achèves achève achevons achevez achèvent',spres:'achève achèves achève achevions acheviez achèvent',imp:'- achève - achevons achevez -'}},
+  {inf:'consoler',it:'consolare'},
+  {inf:'fréquenter',it:'frequentare'},
+  {inf:'illustrer',it:'illustrare'},
+  {inf:'supprimer',it:'sopprimere'},
+  {inf:'mobiliser',it:'mobilitare'},
+  {inf:'honorer',it:'onorare'},
+  {inf:'arroser',it:'innaffiare'},
+  {inf:'sucer',it:'succhiare',ger:'suçant',t:{pres:'suce suces suce suçons sucez sucent',impf:'suçais suçais suçait sucions suciez suçaient',ps:'suçai suças suça suçâmes suçâtes sucèrent',simp:'suçasse suçasses suçât suçassions suçassiez suçassent',imp:'- suce - suçons sucez -'}},
+  {inf:'reporter',it:'rimandare, riportare'}
 ];
 const V_CA_END={
   ar:{pres:['o','es','a','em','eu','en'],impf:['ava','aves','ava','àvem','àveu','aven'],ps:['í','ares','à','àrem','àreu','aren'],
@@ -6819,7 +7021,107 @@ const V_CA_VERBS=[
   {inf:'dissoldre',it:'sciogliere',ger:'dissolent',part:'dissolt',t:{pres:'dissolc dissols dissol dissolem dissoleu dissolen',impf:'dissolia dissolies dissolia dissolíem dissolíeu dissolien',ps:'dissolguí dissolgueres dissolgué dissolguérem dissolguéreu dissolgueren',spres:'dissolgui dissolguis dissolgui dissolguem dissolgueu dissolguin',simp:'dissolgués dissolguessis dissolgués dissolguéssim dissolguéssiu dissolguessin',imp:'- dissol dissolgui dissolguem dissoleu dissolguin'}},
   {inf:'gerir',it:'gestire'},
   {inf:'excloure',it:'escludere',ger:'excloent',part:'exclòs',t:{pres:'excloc exclous exclou excloem excloeu exclouen',impf:'excloïa excloïes excloïa excloíem excloíeu excloïen',ps:'excloguí exclogueres exclogué excloguérem excloguéreu exclogueren',spres:'exclogui excloguis exclogui excloguem exclogueu excloguin',simp:'exclogués excloguessis exclogués excloguéssim excloguéssiu excloguessin',imp:'- exclou exclogui excloguem excloeu excloguin'}},
-  {inf:'ensopegar',it:'inciampare',t:{pres:'ensopego ensopegues ensopega ensopeguem ensopegueu ensopeguen',ps:'ensopeguí ensopegares ensopegà ensopegàrem ensopegàreu ensopegaren',spres:'ensopegui ensopeguis ensopegui ensopeguem ensopegueu ensopeguin',simp:'ensopegués ensopeguessis ensopegués ensopeguéssim ensopeguéssiu ensopeguessin',imp:'- ensopega ensopegui ensopeguem ensopegueu ensopeguin'}}
+  {inf:'ensopegar',it:'inciampare',t:{pres:'ensopego ensopegues ensopega ensopeguem ensopegueu ensopeguen',ps:'ensopeguí ensopegares ensopegà ensopegàrem ensopegàreu ensopegaren',spres:'ensopegui ensopeguis ensopegui ensopeguem ensopegueu ensopeguin',simp:'ensopegués ensopeguessis ensopegués ensopeguéssim ensopeguéssiu ensopeguessin',imp:'- ensopega ensopegui ensopeguem ensopegueu ensopeguin'}},
+  {inf:'encaminar',it:'incamminare, indirizzare'},
+  {inf:'al·ludir',it:'alludere'},
+  {inf:'adornar',it:'adornare'},
+  {inf:'lligar',it:'legare',t:{pres:'lligo lligues lliga lliguem lligueu lliguen',ps:'lliguí lligares lligà lligàrem lligàreu lligaren',spres:'lligui lliguis lligui lliguem lligueu lliguin',simp:'lligués lliguessis lligués lliguéssim lliguéssiu lliguessin',imp:'- lliga lligui lliguem lligueu lliguin'}},
+  {inf:'tolerar',it:'tollerare'},
+  {inf:'compensar',it:'compensare'},
+  {inf:'emocionar',it:'emozionare'},
+  {inf:'bloquejar',it:'bloccare',t:{pres:'bloquejo bloqueges bloqueja bloquegem bloquegeu bloquegen',ps:'bloquegí bloquejares bloquejà bloquejàrem bloquejàreu bloquejaren',spres:'bloquegi bloquegis bloquegi bloquegem bloquegeu bloquegin',simp:'bloquegés bloquegessis bloquegés bloquegéssim bloquegéssiu bloquegessin',imp:'- bloqueja bloquegi bloquegem bloquegeu bloquegin'}},
+  {inf:'exagerar',it:'esagerare'},
+  {inf:'precedir',it:'precedere'},
+  {inf:'escombrar',it:'spazzare'},
+  {inf:'disculpar',it:'scusare'},
+  {inf:'parir',it:'partorire'},
+  {inf:'encoratjar',it:'incoraggiare',t:{pres:'encoratjo encoratges encoratja encoratgem encoratgeu encoratgen',ps:'encoratgí encoratjares encoratjà encoratjàrem encoratjàreu encoratjaren',spres:'encoratgi encoratgis encoratgi encoratgem encoratgeu encoratgin',simp:'encoratgés encoratgessis encoratgés encoratgéssim encoratgéssiu encoratgessin',imp:'- encoratja encoratgi encoratgem encoratgeu encoratgin'}},
+  {inf:'involucrar',it:'coinvolgere'},
+  {inf:'remetre',it:'inviare, rimettere',part:'remès'},
+  {inf:'abundar',it:'abbondare'},
+  {inf:'teixir',it:'tessere, lavorare a maglia'},
+  {inf:'inundar',it:'inondare'},
+  {inf:'restituir',it:'restituire, ripristinare',part:'restituït',t:{pres:'restitueixo restitueixes restitueix restituïm restituïu restitueixen',impf:'restituïa restituïes restituïa restituíem restituíeu restituïen',ps:'restituí restituïres restituí restituírem restituíreu restituïren',spres:'restitueixi restitueixis restitueixi restituïm restituïu restitueixin',simp:'restituís restituïssis restituís restituíssim restituíssiu restituïssin',imp:'- restitueix restitueixi restituïm restituïu restitueixin'}},
+  {inf:'murmurar',it:'mormorare'},
+  {inf:'manipular',it:'manipolare'},
+  {inf:'intercanviar',it:'scambiare',t:{spres:'intercanviï intercanviïs intercanviï intercanviem intercanvieu intercanviïn',imp:'- intercanvia intercanviï intercanviem intercanvieu intercanviïn'}},
+  {inf:'regnar',it:'regnare'},
+  {inf:'replicar',it:'replicare',t:{pres:'replico repliques replica repliquem repliqueu repliquen',ps:'repliquí replicares replicà replicàrem replicàreu replicaren',spres:'repliqui repliquis repliqui repliquem repliqueu repliquin',simp:'repliqués repliquessis repliqués repliquéssim repliquéssiu repliquessin',imp:'- replica repliqui repliquem repliqueu repliquin'}},
+  {inf:'sospirar',it:'sospirare'},
+  {inf:'vetllar',it:'vegliare'},
+  {inf:'complaure',it:'compiacere',ger:'complaent',part:'complagut',t:{pres:'complac complaus complau complaem complaeu complauen',impf:'complaïa complaïes complaïa complaíem complaíeu complaïen',ps:'complaguí complagueres complagué complaguérem complaguéreu complagueren',spres:'complagui complaguis complagui complaguem complagueu complaguin',simp:'complagués complaguessis complagués complaguéssim complaguéssiu complaguessin',imp:'- complau complagui complaguem complaeu complaguin'}},
+  {inf:'pecar',it:'peccare',t:{pres:'peco peques peca pequem pequeu pequen',ps:'pequí pecares pecà pecàrem pecàreu pecaren',spres:'pequi pequis pequi pequem pequeu pequin',simp:'pequés pequessis pequés pequéssim pequéssiu pequessin',imp:'- peca pequi pequem pequeu pequin'}},
+  {inf:'preservar',it:'preservare'},
+  {inf:'destrossar',it:'distruggere, fare a pezzi'},
+  {inf:'llogar',it:'affittare, noleggiare',t:{pres:'llogo llogues lloga lloguem llogueu lloguen',ps:'lloguí llogares llogà llogàrem llogàreu llogaren',spres:'llogui lloguis llogui lloguem llogueu lloguin',simp:'llogués lloguessis llogués lloguéssim lloguéssiu lloguessin',imp:'- lloga llogui lloguem llogueu lloguin'}},
+  {inf:'badallar',it:'sbadigliare'},
+  {inf:'meditar',it:'meditare'},
+  {inf:'paralitzar',it:'paralizzare'},
+  {inf:'acollir',it:'accogliere',t:{pres:'acullo aculls acull acollim acolliu acullen',spres:'aculli acullis aculli acollim acolliu acullin',imp:'- acull aculli acollim acolliu acullin'}},
+  {inf:'enllaçar',it:'collegare, legare',t:{pres:'enllaço enllaces enllaça enllacem enllaceu enllacen',ps:'enllací enllaçares enllaçà enllaçàrem enllaçàreu enllaçaren',spres:'enllaci enllacis enllaci enllacem enllaceu enllacin',simp:'enllacés enllacessis enllacés enllacéssim enllacéssiu enllacessin',imp:'- enllaça enllaci enllacem enllaceu enllacin'}},
+  {inf:'exclamar',it:'esclamare'},
+  {inf:'emergir',it:'emergere'},
+  {inf:'atinar',it:'azzeccare, indovinare'},
+  {inf:'evocar',it:'evocare',t:{pres:'evoco evoques evoca evoquem evoqueu evoquen',ps:'evoquí evocares evocà evocàrem evocàreu evocaren',spres:'evoqui evoquis evoqui evoquem evoqueu evoquin',simp:'evoqués evoquessis evoqués evoquéssim evoquéssiu evoquessin',imp:'- evoca evoqui evoquem evoqueu evoquin'}},
+  {inf:'expandir',it:'espandere'},
+  {inf:'detallar',it:'dettagliare'},
+  {inf:'abocar',it:'versare',t:{pres:'aboco aboques aboca aboquem aboqueu aboquen',ps:'aboquí abocares abocà abocàrem abocàreu abocaren',spres:'aboqui aboquis aboqui aboquem aboqueu aboquin',simp:'aboqués aboquessis aboqués aboquéssim aboquéssiu aboquessin',imp:'- aboca aboqui aboquem aboqueu aboquin'}},
+  {inf:'batre',it:'battere, sbattere'},
+  {inf:'accentuar',it:'accentuare',t:{spres:'accentuï accentuïs accentuï accentuem accentueu accentuïn',imp:'- accentua accentuï accentuem accentueu accentuïn'}},
+  {inf:'bufar',it:'soffiare'},
+  {inf:'disfressar',it:'travestire, mascherare'},
+  {inf:'maleir',it:'maledire',part:'maleït',t:{pres:'maleeixo maleeixes maleeix maleïm maleïu maleeixen',impf:'maleïa maleïes maleïa maleíem maleíeu maleïen',ps:'maleí maleïres maleí maleírem maleíreu maleïren',spres:'maleeixi maleeixis maleeixi maleïm maleïu maleeixin',simp:'maleís maleïssis maleís maleíssim maleíssiu maleïssin',imp:'- maleeix maleeixi maleïm maleïu maleeixin'}},
+  {inf:'deduir',it:'dedurre',part:'deduït',t:{pres:'dedueixo dedueixes dedueix deduïm deduïu dedueixen',impf:'deduïa deduïes deduïa deduíem deduíeu deduïen',ps:'deduí deduïres deduí deduírem deduíreu deduïren',spres:'dedueixi dedueixis dedueixi deduïm deduïu dedueixin',simp:'deduís deduïssis deduís deduíssim deduíssiu deduïssin',imp:'- dedueix dedueixi deduïm deduïu dedueixin'}},
+  {inf:'suar',it:'sudare',t:{spres:'suï suïs suï suem sueu suïn',imp:'- sua suï suem sueu suïn'}},
+  {inf:'mullar',it:'bagnare'},
+  {inf:'menysprear',it:'disprezzare',t:{spres:'menyspreï menyspreïs menyspreï menyspreem menyspreeu menyspreïn',imp:'- menysprea menyspreï menyspreem menyspreeu menyspreïn'}},
+  {inf:'insultar',it:'insultare'},
+  {inf:'al·legar',it:'addurre, sostenere',t:{pres:'al·lego al·legues al·lega al·leguem al·legueu al·leguen',ps:'al·leguí al·legares al·legà al·legàrem al·legàreu al·legaren',spres:'al·legui al·leguis al·legui al·leguem al·legueu al·leguin',simp:'al·legués al·leguessis al·legués al·leguéssim al·leguéssiu al·leguessin',imp:'- al·lega al·legui al·leguem al·legueu al·leguin'}},
+  {inf:'enredar',it:'aggrovigliare'},
+  {inf:'restaurar',it:'restaurare'},
+  {inf:'remenar',it:'mescolare, rimestare'},
+  {inf:'fregar',it:'strofinare, sfiorare',t:{pres:'frego fregues frega freguem fregueu freguen',ps:'freguí fregares fregà fregàrem fregàreu fregaren',spres:'fregui freguis fregui freguem fregueu freguin',simp:'fregués freguessis fregués freguéssim freguéssiu freguessin',imp:'- frega fregui freguem fregueu freguin'}},
+  {inf:'suscitar',it:'suscitare'},
+  {inf:'equivaler',it:'equivalere',fs:'equivaldr',part:'equivalgut',t:{pres:'equivalc equivals equival equivalem equivaleu equivalen',ps:'equivalguí equivalgueres equivalgué equivalguérem equivalguéreu equivalgueren',spres:'equivalgui equivalguis equivalgui equivalguem equivalgueu equivalguin',simp:'equivalgués equivalguessis equivalgués equivalguéssim equivalguéssiu equivalguessin',imp:'- equival equivalgui equivalguem equivaleu equivalguin'}},
+  {inf:'debilitar',it:'indebolire'},
+  {inf:'bullir',it:'bollire',cls:'ir2'},
+  {inf:'vessar',it:'versare, rovesciare'},
+  {inf:'demandar',it:'fare causa a, richiedere'},
+  {inf:'esternudar',it:'starnutire'},
+  {inf:'persistir',it:'persistere'},
+  {inf:'ocasionar',it:'causare'},
+  {inf:'caçar',it:'cacciare',t:{pres:'caço caces caça cacem caceu cacen',ps:'cací caçares caçà caçàrem caçàreu caçaren',spres:'caci cacis caci cacem caceu cacin',simp:'cacés cacessis cacés cacéssim cacéssiu cacessin',imp:'- caça caci cacem caceu cacin'}},
+  {inf:'filtrar',it:'filtrare'},
+  {inf:'anul·lar',it:'annullare'},
+  {inf:'encarar',it:'affrontare'},
+  {inf:'predicar',it:'predicare',t:{pres:'predico prediques predica prediquem prediqueu prediquen',ps:'prediquí predicares predicà predicàrem predicàreu predicaren',spres:'prediqui prediquis prediqui prediquem prediqueu prediquin',simp:'prediqués prediquessis prediqués prediquéssim prediquéssiu prediquessin',imp:'- predica prediqui prediquem prediqueu prediquin'}},
+  {inf:'trair',it:'tradire',part:'traït',t:{pres:'traeixo traeixes traeix traïm traïu traeixen',impf:'traïa traïes traïa traíem traíeu traïen',ps:'traí traïres traí traírem traíreu traïren',spres:'traeixi traeixis traeixi traïm traïu traeixin',simp:'traís traïssis traís traíssim traíssiu traïssin',imp:'- traeix traeixi traïm traïu traeixin'}},
+  {inf:'reconstruir',it:'ricostruire',part:'reconstruït',t:{pres:'reconstrueixo reconstrueixes reconstrueix reconstruïm reconstruïu reconstrueixen',impf:'reconstruïa reconstruïes reconstruïa reconstruíem reconstruíeu reconstruïen',ps:'reconstruí reconstruïres reconstruí reconstruírem reconstruíreu reconstruïren',spres:'reconstrueixi reconstrueixis reconstrueixi reconstruïm reconstruïu reconstrueixin',simp:'reconstruís reconstruïssis reconstruís reconstruíssim reconstruíssiu reconstruïssin',imp:'- reconstrueix reconstrueixi reconstruïm reconstruïu reconstrueixin'}},
+  {inf:'arrabassar',it:'strappare'},
+  {inf:'transmutar',it:'trasmutare, trasformare'},
+  {inf:'ressuscitar',it:'resuscitare'},
+  {inf:'transferir',it:'trasferire'},
+  {inf:'presumir',it:'vantarsi, presumere'},
+  {inf:'sustentar',it:'sostenere'},
+  {inf:'actualitzar',it:'aggiornare'},
+  {inf:'remoure',it:'mescolare, rimuovere',ger:'removent',part:'remogut',t:{pres:'remoc remous remou removem removeu remouen',impf:'removia removies removia removíem removíeu removien',ps:'remoguí remogueres remogué remoguérem remoguéreu remogueren',spres:'remogui remoguis remogui remoguem remogueu remoguin',simp:'remogués remoguessis remogués remoguéssim remoguéssiu remoguessin',imp:'- remou remogui remoguem removeu remoguin'}},
+  {inf:'contradir',it:'contraddire',ger:'contradient',t:{pres:'contradic contradius contradiu contradiem contradieu contradiuen',impf:'contradeia contradeies contradeia contradèiem contradèieu contradeien',ps:'contradiguí contradigueres contradigué contradiguérem contradiguéreu contradigueren',spres:'contradigui contradiguis contradigui contradiguem contradigueu contradiguin',simp:'contradigués contradiguessis contradigués contradiguéssim contradiguéssiu contradiguessin',imp:'- contradigues contradigui contradiguem contradigueu contradiguin'}},
+  {inf:'assimilar',it:'assimilare'},
+  {inf:'interrogar',it:'interrogare',t:{pres:'interrogo interrogues interroga interroguem interrogueu interroguen',ps:'interroguí interrogares interrogà interrogàrem interrogàreu interrogaren',spres:'interrogui interroguis interrogui interroguem interrogueu interroguin',simp:'interrogués interroguessis interrogués interroguéssim interroguéssiu interroguessin',imp:'- interroga interrogui interroguem interrogueu interroguin'}},
+  {inf:'vibrar',it:'vibrare'},
+  {inf:'assajar',it:'provare',t:{pres:'assajo assages assaja assagem assageu assagen',ps:'assagí assajares assajà assajàrem assajàreu assajaren',spres:'assagi assagis assagi assagem assageu assagin',simp:'assagés assagessis assagés assagéssim assagéssiu assagessin',imp:'- assaja assagi assagem assageu assagin'}},
+  {inf:'grimpar',it:'arrampicarsi'},
+  {inf:'emmagatzemar',it:'immagazzinare'},
+  {inf:'rematar',it:'finire, rifinire'},
+  {inf:'consolar',it:'consolare'},
+  {inf:'freqüentar',it:'frequentare'},
+  {inf:'il·lustrar',it:'illustrare'},
+  {inf:'suprimir',it:'sopprimere'},
+  {inf:'mobilitzar',it:'mobilitare'},
+  {inf:'honrar',it:'onorare'},
+  {inf:'regar',it:'innaffiare',t:{pres:'rego regues rega reguem regueu reguen',ps:'reguí regares regà regàrem regàreu regaren',spres:'regui reguis regui reguem regueu reguin',simp:'regués reguessis regués reguéssim reguéssiu reguessin',imp:'- rega regui reguem regueu reguin'}},
+  {inf:'xuclar',it:'succhiare'},
+  {inf:'reportar',it:'riportare, comportare'}
 ];
 const V_LANGS={
   es:{id:'es',name:'Español',en:'Spanish',speech:'es-ES',aux:'haber',
@@ -7362,7 +7664,8 @@ const V_KEY='fretwise.verbs';
 const V_SET_DEF={tenses:['pres','pret','impf','cond','fut','spres'],vos:true,goal:20,t:0};
 // new forms a day in each language (0: reviews only), counted from when each form was first seen
 const vRevToday=()=>{ const t0=startOfDay(Date.now()); return vItems().filter(k=>{ const p=VB.p[k]; return p&&(p.last||0)>=t0&&(p.f||0)<t0; }).length; };
-function vPlan(){ const items=vItems(); return dayPlan(vGoal(),vDueCount()+vRevToday(),items.filter(k=>!VB.p[k]).length+vNewToday()); }
+function vPlan(){ const items=vItems(), now=Date.now(), t0=startOfDay(now), untouched=items.filter(k=>{ const p=VB.p[k]; return p&&p.due<=now&&(p.last||0)<t0; }).length;
+  return dayPlan(vGoal(),untouched+vRevToday(),items.filter(k=>!VB.p[k]).length+vNewToday()); }
 const vNewMax=()=>vPlan().nw;
 const vRevLeft=()=>Math.max(0,vPlan().rev-vRevToday());
 const vNewToday=()=>{ const t0=startOfDay(Date.now()); return vItems().filter(k=>VB.p[k]&&(VB.p[k].f||0)>=t0).length; };
@@ -7436,6 +7739,8 @@ function vPick(){
   if(vRevLeft()>0&&due.length){ due.sort((a,b)=>(VB.p[a].b-VB.p[b].b)||(VB.p[a].due-VB.p[b].due)); return {k:due[0]}; }
   if(missed.length) return {k:rnd(missed)};
   if(fresh.length) return {k:rnd(fresh)};
+  // the day's plan is done: the reviews waiting for the next days come forward, then practice
+  if(due.length){ due.sort((a,b)=>(VB.p[a].b-VB.p[b].b)||(VB.p[a].due-VB.p[b].due)); return {k:due[0],extra:true}; }
   const pool=items.filter(k=>recent.indexOf(k)<0); return {k:rnd(pool.length?pool:items),practice:true};
 }
 // the third persons take one pronoun at a time: él, ella or usted; ellos, ellas or ustedes
@@ -7575,7 +7880,7 @@ function vTabsHtml(){
 function vTrainHtml(){
   const goal=vGoal(), n=vToday(); let h=vTabsHtml();
   h+=`<div class="vgoal"><div class="vbar"><i style="width:${Math.min(100,Math.round(n/goal*100))}%"></i></div><div class="vgl"><span>Daily goal</span><span class="mono">${n} / ${goal}</span></div></div>`;
-  { const all=vDueCount(), cap=Math.min(all,vRevLeft()); h+=`<div class="queue"><span><b class="mono">${cap}</b> ${cap===1?'review':'reviews'} today${all>cap?` <small>(${all-cap} more wait for the next days)</small>`:''}</span><span><b class="mono">${vItems().some(k=>!VB.p[k])?vNewLeft():0}</b> new left today</span></div>`; }
+  { const all=vDueCount(), cap=Math.min(all,vRevLeft()); h+=`<div class="queue"><span><b class="mono">${cap}</b> ${cap===1?'review':'reviews'} today${all>cap?` <small>(${all-cap} more wait for the next days${cap||vNewLeft()?'':'; going on brings them forward'})</small>`:''}</span><span><b class="mono">${vItems().some(k=>!VB.p[k])?vNewLeft():0}</b> new left today</span></div>`; }
   if(VBV.celebrate||n>=goal&&V_CONT[VL]!==romeDay()&&!(VT&&VT.phase==='shown')) return h+vGoalHtml(!!VBV.celebrate);
   if(!VT) return h+`<div class="hint">Nothing to practise: turn on at least one verb and one tense (Verbs tab and Settings).</div>`;
   const {v,tid,p}=vParse(VT.k), t=V_T[tid], shown=VT.phase==='shown';
@@ -9203,7 +9508,8 @@ const rmLevel=id=>RM_SET[id].kind==='scale'?1+(+id.slice(2))*1.2:RM_SET[id].kind
 function rmShare(mode){ const on=['ear','read','rhythm'].filter(m=>rmItems(m).length), tot=on.reduce((a,m)=>a+RM_MIX[m],0);
   return on.indexOf(mode)<0?0:Math.max(1,Math.round(rmGoal()*RM_MIX[mode]/tot)); }
 function rmPlan(mode){ const B=rmShare(mode); if(!B) return {nw:0,rev:0};
-  const items=rmItems(mode), backlog=rmDueCount(mode)+rmRevToday(mode), fresh=items.filter(k=>!RM.p[k]).length+rmNewToday(mode);
+  const items=rmItems(mode), now=Date.now(), t0=startOfDay(now), untouched=items.filter(k=>{ const p=RM.p[k]; return p&&p.due<=now&&(p.last||0)<t0; }).length;
+  const backlog=untouched+rmRevToday(mode), fresh=items.filter(k=>!RM.p[k]).length+rmNewToday(mode);
   return dayPlan(B,backlog,fresh); }
 const rmNewMax=mode=>rmModes(mode||RM.set.mode).reduce((a,m)=>a+rmPlan(m).nw,0);
 const rmNewToday=mode=>{ const t0=startOfDay(Date.now()); return rmItems(mode).filter(k=>RM.p[k]&&(RM.p[k].f||0)>=t0).length; };
@@ -9242,6 +9548,8 @@ function rmPickIn(m,practiceOk){
     // notes and chords at random within the set; the key, scale and theory cards in their order
     return {k:kind==='note'||kind==='chord'||kind==='gnote'||kind==='gchord'?rnd(ks):ks[0]};
   }
+  // the day's plan is done: the reviews waiting for the next days come forward, then practice
+  if(due.length){ due.sort((a,b)=>(RM.p[a].b-RM.p[b].b)||(RM.p[a].due-RM.p[b].due)); return {k:due[0],extra:true}; }
   if(!practiceOk) return null;
   // practice: anything, but in rhythm only the figures already met and the next one of each set
   const reach=m==='rhythm'?rhReach(items):items, pool=reach.filter(k=>recent.indexOf(k)<0);
@@ -9589,7 +9897,7 @@ function rmTrainHtml(){
   const goal=rmGoal(), n=rmToday(); let h=rmTabsHtml()+rmModeHtml()+rmFocusHtml();
   h+=`<div class="vgoal"><div class="vbar"><i style="width:${Math.min(100,Math.round(n/goal*100))}%"></i></div><div class="vgl"><span>Daily goal</span><span class="mono">${n} / ${goal}</span></div></div>`;
   { const m=RM.set.mode, all=rmDueAll(m), cap=rmDueCap(m), nl=rmModes(m).reduce((a,x)=>a+(rmItems(x).some(k=>!RM.p[k])?rmNewLeft(x):0),0);
-    h+=`<div class="queue"><span><b class="mono">${cap}</b> ${cap===1?'review':'reviews'} today${all>cap?` <small>(${all-cap} more wait for the next days)</small>`:''}</span><span><b class="mono">${nl}</b> new left today</span></div>`;
+    h+=`<div class="queue"><span><b class="mono">${cap}</b> ${cap===1?'review':'reviews'} today${all>cap?` <small>(${all-cap} more wait for the next days${cap||nl?'':'; going on brings them forward'})</small>`:''}</span><span><b class="mono">${nl}</b> new left today</span></div>`;
     if(m==='today') h+=`<div class="hint">Today mixes ear training, reading and rhythm, about half of it ear: one session for the day. The other tabs train one thing at a time.</div>`;
     if(m==='ear'||m==='today') h+=rmEarPathHtml(); }
   if(RM_CELEBRATE||n>=goal&&RM_CONT!==romeDay()&&!(RT&&RT.phase==='shown')) return h+rmGoalHtml();
