@@ -571,6 +571,13 @@ button.wcard.wblind.hid .btn{grid-area:1/1;position:relative}
 .vgl{display:flex;justify-content:space-between;color:var(--muted);font-size:.9rem}
 .vcard{align-items:center;text-align:center;gap:10px}
 .vit{color:var(--muted);font-size:1.05rem}
+.trcard{min-height:150px;justify-content:center;position:relative}
+.trcard .trit{font-size:clamp(1.3rem,4.5vw,1.7rem);font-weight:600;line-height:1.3}
+.trcard.trans{min-height:120px;margin-top:10px;background:color-mix(in srgb,var(--accent) 6%,var(--surface-2))}
+.trcard .trsay{position:absolute;top:8px;right:8px}
+.treb{font-family:var(--font-mono);font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:2px 0 10px}
+.trq{margin:-4px 0 10px}
+.trfield{margin-top:16px}
 .vinf{font-family:var(--font-display);font-weight:800;font-size:clamp(2rem,7vw,2.8rem);line-height:1.05}
 .vtense{padding:4px 14px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:700}
 .vperson{font-family:var(--font-display);font-weight:800;font-size:clamp(1.7rem,6vw,2.3rem)}
@@ -7966,23 +7973,24 @@ const vNewMax=()=>vPlan().nw;
 const vRevLeft=()=>Math.max(0,vPlan().rev-vRevToday());
 const vNewToday=()=>{ const t0=startOfDay(Date.now()); return vItems().filter(k=>VB.p[k]&&(VB.p[k].f||0)>=t0).length; };
 const vNewLeft=()=>Math.max(0,vNewMax()-vNewToday());
-let VB={p:{},off:{},foff:{},hist:[],days:{},set:Object.assign({},V_SET_DEF),upd:0}, verbsDoc=null, vWriting=false, vAgain=false;
+let VB={p:{},tr:{},off:{},foff:{},hist:[],days:{},set:Object.assign({},V_SET_DEF),upd:0}, verbsDoc=null, vWriting=false, vAgain=false;
 // VBV: null (Words), or the open verbs screen: {tab:'train'|'verbs'|'hist'} or {tab:'verb', inf, g, open, back}
 let VBV=null, VT=null;
 function vLoad(){
   try{ const x=JSON.parse(LOCAL.getItem(V_KEY)||'null'); if(x&&x.p) VB=Object.assign(VB,x); }catch(e){}
-  VB.off=VB.off||{}; VB.foff=VB.foff||{}; VB.hist=VB.hist||[]; VB.days=VB.days||{}; VB.set=Object.assign({},V_SET_DEF,VB.set||{}); vFixDays();
+  VB.tr=VB.tr||{}; VB.off=VB.off||{}; VB.foff=VB.foff||{}; VB.hist=VB.hist||[]; VB.days=VB.days||{}; VB.set=Object.assign({},V_SET_DEF,VB.set||{}); vFixDays();
 }
 function vStore(){ try{ LOCAL.setItem(V_KEY,JSON.stringify(VB)); }catch(e){} }
 function vSave(){ VB.upd=Date.now(); pruneDays(VB.days); vStore(); pushVerbs(); }
 async function pushVerbs(){
   if(!verbsDoc) return; if(vWriting){ vAgain=true; return; } vWriting=true;
-  try{ await verbsDoc.set({p:VB.p,off:VB.off,foff:VB.foff,hist:VB.hist.slice(-200),days:VB.days,set:VB.set,upd:VB.upd,v:1}); }catch(e){}
+  try{ await verbsDoc.set({p:VB.p,tr:VB.tr,off:VB.off,foff:VB.foff,hist:VB.hist.slice(-200),days:VB.days,set:VB.set,upd:VB.upd,v:1}); }catch(e){}
   vWriting=false; if(vAgain){ vAgain=false; pushVerbs(); }
 }
 function mergeVerbs(x){
   if(!x) return;
   Object.entries(x.p||{}).forEach(([k,v])=>{ const m=VB.p[k]; if(!m||(v.last||0)>(m.last||0)) VB.p[k]=v; });
+  Object.entries(x.tr||{}).forEach(([k,v])=>{ const m=VB.tr[k]; if(!m||(v.last||0)>(m.last||0)) VB.tr[k]=v; });
   favMerge(VB.off,x.off); favMerge(VB.foff,x.foff);
   const have=new Set(VB.hist.map(h=>h.t+h.k)); (x.hist||[]).forEach(h=>{ if(!have.has(h.t+h.k)) VB.hist.push(h); });
   VB.hist.sort((a,b)=>a.t-b.t); VB.hist=VB.hist.slice(-200);
@@ -8079,7 +8087,7 @@ const vLoose=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const V_CONT={};
 function vTap(){
   if(!VT) return;
-  if(VT.phase==='ask'){ VT.phase='shown'; renderConj(); if(vSayOn()){ const {v,tid,p}=vParse(VT.k); vSay(vForm(v,tid,p)); } }
+  if(VT.phase==='ask'){ VT.phase='shown'; if(vSayOn()){ const {v,tid,p}=vParse(VT.k); vSay(vForm(v,tid,p)); } renderConj(); }
   else vAdvance(true);
 }
 function vAdvance(ok){
@@ -8129,7 +8137,13 @@ function vSay(text){
   try{ if(!V_VOICES.length) vLoadVoices();
     const u=new SpeechSynthesisUtterance(text); u.lang=V_L.speech; u.rate=.9;
     const voice=vVoice(); if(voice){ u.voice=voice; u.lang=voice.lang; }
-    speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){}
+    // A phone can leave the voice paused after the app was in the background, and cancelling right before
+    // speaking can swallow the new words: cancel only what is still talking, wake it, and keep the utterance
+    // alive until it has been said.
+    if(speechSynthesis.speaking||speechSynthesis.pending) speechSynthesis.cancel();
+    try{ speechSynthesis.resume(); }catch(e){}
+    vSay.u=u; u.onend=u.onerror=()=>{ if(vSay.u===u) vSay.u=null; };
+    speechSynthesis.speak(u); }catch(e){}
 }
 
 /* ---------- screens ---------- */
@@ -8172,7 +8186,7 @@ function vGoTab(tab){
   VBV={tab}; renderConj(); scrollTo(0,0);
 }
 function vTabsHtml(){
-  return `<div class="vhead"><div class="chips" role="tablist" aria-label="Verbs">${[['train','Train'],['verbs','Verbs'],['rules','Rules'],['hist','History']].map(o=>`<button type="button" class="chip" role="tab" data-vbtab="${o[0]}" aria-selected="${VBV.tab===o[0]}" aria-pressed="${VBV.tab===o[0]}">${o[1]}</button>`).join('')}</div><button type="button" class="btn quiet sm" data-vbact="close">Languages</button></div>`;
+  return `<div class="vhead"><div class="chips" role="tablist" aria-label="Verbs">${[['train','Train'],['tr',`Translate${trDue().length?` · ${trDue().length}`:''}`],['verbs','Verbs'],['rules','Rules'],['hist','History']].map(o=>`<button type="button" class="chip" role="tab" data-vbtab="${o[0]}" aria-selected="${VBV.tab===o[0]}" aria-pressed="${VBV.tab===o[0]}">${o[1]}</button>`).join('')}</div><button type="button" class="btn quiet sm" data-vbact="close">Languages</button></div>`;
 }
 // a covered card: say the form out loud, tap to see it, tap again for the next one, up to the daily goal
 function vTrainHtml(){
@@ -8189,6 +8203,116 @@ function vTrainHtml(){
   h+=`<div class="hint">Each form has its own review: it comes back after 1, 3, 7, 30 and 90 days. 👎 brings it back in a few cards; 👍, or tapping the card again, counts it as known. Verbs, tenses and persons come at random.</div>`;
   return h;
 }
+/* ---------- Translate: what each verb means, learned five at a time and recalled without options ---------- */
+// Apart from Train: its own new words a day (per language), its own reviews, and it doesn't count for the daily goal.
+// Words come in the order of the list (the most common first). A learned word comes back after 1, 3, 7, 30 and 90 days;
+// forgotten, it comes back at the end of the round and tomorrow.
+const TR_NEW_OPTS=[3,5,10,20], TR_GROUP=5;
+const trKey=(inf,lang=VL)=>lang+'|'+inf;
+const trNewDay=()=>{ const n=(VB.set.trn||{})[VL]; return n==null?5:n; };
+const trNewToday=()=>{ const t0=startOfDay(Date.now()); return VERBS.filter(v=>{ const x=VB.tr[trKey(v.inf)]; return x&&(x.f||0)>=t0; }).length; };
+const trNewLeft=()=>Math.max(0,trNewDay()-trNewToday());
+const trFresh=()=>VERBS.filter(v=>!VB.tr[trKey(v.inf)]).map(v=>v.inf);
+// due now, the least known first, the longest due first
+const trDue=()=>{ const now=Date.now(), x=v=>VB.tr[trKey(v)];
+  return VERBS.map(v=>v.inf).filter(v=>x(v)&&x(v).due<=now).sort((a,b)=>((x(a).b||0)-(x(b).b||0))||(x(a).due-x(b).due)); };
+const trVerb=inf=>VERBS.find(v=>v.inf===inf);
+let VTR=null;   // a round: {lang, mode:'learn'|'review', ids, phase:'study'|'quiz'|'done', ...}
+function trStart(mode){
+  const ids=mode==='learn'?trFresh().slice(0,trNewLeft()):trDue();
+  if(!ids.length) return;
+  VTR={lang:VL,mode,ids,results:{},g:0};
+  if(mode==='learn') trGroup(); else { VTR.phase='quiz'; VTR.queue=ids.slice(); VTR.qi=0; trQ(); }
+  renderConj(); scrollTo(0,0);
+}
+function trGroup(){ VTR.group=VTR.ids.slice(VTR.g*TR_GROUP,(VTR.g+1)*TR_GROUP); VTR.phase='study'; VTR.i=0; trSayStudy(); }
+function trSayStudy(){ if(vSayOn()) vSay(VTR.group[VTR.i]); }
+function trCheck(){ VTR.phase='quiz'; VTR.queue=shuffle(VTR.group.slice()); VTR.qi=0; trQ(); renderConj(); }
+// each card asks one way or the other at random: the verb (what does it mean?) or the Italian (which verb?)
+function trQ(){ VTR.q={inf:VTR.queue[VTR.qi],dir:Math.random()<.5?'f2i':'i2f',shown:false}; }
+function trReveal(){ const q=VTR&&VTR.q; if(!q||q.shown||VTR.phase!=='quiz') return; q.shown=true; if(vSayOn()) vSay(q.inf); renderConj(); }
+function trGrade(inf,ok){
+  const k=trKey(inf,VTR.lang), had=VB.tr[k], now=Date.now(); let v;
+  if(ok) v=vApply(had,true,now);
+  else { v=Object.assign({b:0,n:0,ok:0},had||{}); v.n++; v.last=now; v.r=0; if(!had) v.f=now; v.b=0; v.due=startOfDay(now)+DAY; }
+  VB.tr[k]=v; vSave();
+}
+function trJudge(ok){
+  const q=VTR&&VTR.q; if(!q||!q.shown) return;
+  if(!(q.inf in VTR.results)){ VTR.results[q.inf]=ok; trGrade(q.inf,ok); }   // the first answer sets its review
+  if(!ok) VTR.queue.push(q.inf);                                               // and it comes back at the end of the round
+  VTR.qi++;
+  if(VTR.qi<VTR.queue.length) trQ();
+  else if(VTR.mode==='learn'&&(VTR.g+1)*TR_GROUP<VTR.ids.length){ VTR.g++; trGroup(); }
+  else VTR.phase='done';
+  renderConj(); scrollTo(0,0);
+}
+function trCardHtml(inf,side){
+  const v=trVerb(inf); if(!v) return '';
+  return side==='f'?`<div class="vinf">${esc(v.inf)}</div>${vCanSay()?`<button type="button" class="btn quiet sm trsay" data-vbsay="${esc(v.inf)}" aria-label="Say it">${V_ICON.say||'🔊'}</button>`:''}`
+    :`<div class="trit">${esc(v.it)}</div>`;
+}
+function trHtml(){
+  let h=vTabsHtml(); const lname=V_L.en;
+  const live=VTR&&VTR.lang===VL&&VTR.phase!=='done'?VTR:null;
+  if(live&&live.phase==='study'){
+    const inf=live.group[live.i], v=trVerb(inf), last=live.i===live.group.length-1;
+    h+=`<div class="treb">Learn · word ${live.g*TR_GROUP+live.i+1} of ${live.ids.length}</div>`;
+    h+=`<div class="wcard vcard trcard">${trCardHtml(inf,'f')}<div class="trit">${esc(v.it)}</div></div>`;
+    h+=`<div class="pips">${live.group.map((x,k)=>`<i class="${k===live.i?'on':k<live.i?'past':''}"></i>`).join('')}</div>`;
+    h+=`<div class="actions"><button type="button" class="btn quiet" data-tract="quit">Stop</button><span class="spacer"></span><button type="button" class="btn" data-tract="prev" ${live.i?'':'disabled'}>Previous</button>`
+      +(last?`<button type="button" class="btn primary" data-tract="check">Check them</button>`:`<button type="button" class="btn primary" data-tract="next">Next word</button>`)+`</div>`;
+    return h+`<div class="hint">Read each verb with its meaning; after these ${live.group.length}, you check them one by one without options.</div>`;
+  }
+  if(live&&live.phase==='quiz'){
+    const q=live.q, total=live.queue.length, ask=q.dir==='f2i'?'f':'i';
+    h+=`<div class="treb">${live.mode==='learn'?'Check':'Review'} · ${Math.min(live.qi+1,total)} of ${total}</div>`;
+    h+=`<div class="hint trq">${q.dir==='f2i'?'What does it mean? Think of it, then check':`Which verb is it in ${esc(lname)}? Think of it, then check`}</div>`;
+    h+=`<div class="wcard vcard trcard">${trCardHtml(q.inf,ask)}</div>`;
+    h+=q.shown?`<div class="wcard vcard trcard trans">${trCardHtml(q.inf,ask==='f'?'i':'f')}</div>`
+      :`<button type="button" class="wcard wblind hid" data-tract="reveal" aria-label="Show the answer"><span class="wblur" aria-hidden="true"></span><span class="btn primary">Show</span></button>`;
+    h+=q.shown?`<div class="actions wjudge"><button type="button" class="btn" data-tract="forgot" title="Key 1">Forgot</button><button type="button" class="btn primary" data-tract="remembered" title="Key 2">Remembered</button></div>`
+      :`<div class="actions"><button type="button" class="btn quiet" data-tract="quit">Stop</button><span class="spacer"></span><span class="hint">Space shows the answer</span></div>`;
+    return h;
+  }
+  const done=VTR&&VTR.lang===VL&&VTR.phase==='done'?VTR:null;
+  if(done){
+    const right=done.ids.filter(x=>done.results[x]).length;
+    h+=`<div class="wsum"><b>${right}/${done.ids.length}</b> remembered first time. ${done.mode==='learn'?'They come back for review tomorrow.':'Remembered words wait longer before coming back; forgotten ones come back tomorrow.'}</div>`;
+    h+=`<ul class="wlist">${done.ids.map(x=>{ const v=trVerb(x); return v?`<li class="${done.results[x]?'ok':'no'}"><b>${esc(v.inf)}</b><span>${esc(v.it)}</span></li>`:''; }).join('')}</ul>`;
+  }
+  const due=trDue().length, fresh=trFresh().length, left=Math.min(trNewLeft(),fresh), seen=VERBS.length-fresh;
+  const known=VERBS.filter(v=>{ const x=VB.tr[trKey(v.inf)]; return x&&(x.b||0)>=3; }).length;
+  h+=`<div class="plan">
+    <div class="pcard review${due?'':' idle'}"><div class="pct"><b>Review</b><span>${due?`${due} due today, the least known first`:'Nothing due today'}</span></div><button type="button" class="btn big" data-tract="review" ${due?'':'disabled'}>${due?`Review ${due}`:'All caught up'}</button></div>
+    <div class="pcard new"><div class="pct"><b>Learn new</b><span>${fresh?`${fresh} verbs not seen yet · ${left} left today`:'You’ve started every verb'}</span></div><button type="button" class="btn big${due?'':' primary'}" data-tract="learn" ${left?'':'disabled'}>${left?`Learn ${left}`:fresh?'Done for today':'Nothing new'}</button></div>
+    <div class="pcard done"><div class="pct"><b>Known</b><span>${known} known of ${seen} started</span></div></div>
+  </div>`;
+  h+=`<div class="field trfield"><span class="fl">New words a day in ${esc(lname)}</span><div class="chips">${TR_NEW_OPTS.map(n=>`<button type="button" class="chip" data-trnew="${n}" aria-pressed="${trNewDay()===n}">${n}</button>`).join('')}</div></div>`;
+  h+=`<div class="hint">The verbs of ${esc(lname)} with their Italian meaning, the most common first. New ones come five at a time: read them, then recall each one without options, tap to check and say whether you remembered it. Reviews come back after 1, 3, 7, 30 and 90 days; this tab doesn’t count for Train’s daily goal.</div>`;
+  return h;
+}
+function trClick(e){
+  const n=e.target.closest('[data-trnew]');
+  if(n){ VB.set.trn=Object.assign({},VB.set.trn,{[VL]:+n.dataset.trnew}); VB.set.t=Date.now(); vSave(); renderConj(); return true; }
+  const b=e.target.closest('[data-tract]'); if(!b) return false; const a=b.dataset.tract;
+  if(a==='learn'||a==='review') trStart(a);
+  else if(!VTR) return true;
+  else if(a==='quit'){ VTR=null; renderConj(); }
+  else if(a==='next'&&VTR.i<VTR.group.length-1){ VTR.i++; trSayStudy(); renderConj(); }
+  else if(a==='prev'&&VTR.i>0){ VTR.i--; renderConj(); }
+  else if(a==='check') trCheck();
+  else if(a==='reveal') trReveal();
+  else if(a==='remembered'||a==='forgot') trJudge(a==='remembered');
+  return true;
+}
+document.addEventListener('keydown',e=>{
+  if(view!=='conj'||!VBV||VBV.tab!=='tr'||!VTR||VTR.lang!==VL||e.metaKey||e.ctrlKey||e.altKey) return;
+  const tg=e.target&&e.target.tagName; if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT') return;
+  if(VTR.phase==='quiz'&&!VTR.q.shown&&(e.key===' '||e.key==='Enter')){ e.preventDefault(); trReveal(); }
+  else if(VTR.phase==='quiz'&&VTR.q.shown&&(e.key==='1'||e.key==='2')){ e.preventDefault(); trJudge(e.key==='2'); }
+  else if(VTR.phase==='study'&&(e.key==='ArrowRight'||e.key===' ')){ e.preventDefault(); if(VTR.i<VTR.group.length-1){ VTR.i++; trSayStudy(); renderConj(); } else trCheck(); }
+});
 // a verb's difficulty (0 to 3 stars), worked out once per language
 const V_LVC={}; const vLv=v=>{ const k=VL+'|'+v.inf; return k in V_LVC?V_LVC[k]:(V_LVC[k]=vLevel(v)); };
 const vStars3=n=>n?'★'.repeat(n)+'☆'.repeat(3-n):'☆☆☆';
@@ -8767,6 +8891,7 @@ function verbsHtml(){
   if(VBV.tab==='verbs'){ pr.textContent='Verbs'; return vListHtml(); }
   if(VBV.tab==='hist'){ pr.textContent='History'; return vHistHtml(); }
   if(VBV.tab==='rules'){ pr.textContent='Rules'; return vRulesHtml(); }
+  if(VBV.tab==='tr'){ pr.textContent='Translate'; return trHtml(); }
   pr.innerHTML=`${V_CAT} Conjugate ${V_FLAGS[VL]}`; if(!VT||VT.lang!==VL) vNew(); return vTrainHtml();
 }
 function verbsAfterRender(){
@@ -8794,6 +8919,7 @@ function vStatsHtml(){
 function vClick(e){
   const g=(sel)=>e.target.closest(sel);
   let b;
+  if(VBV.tab==='tr'&&trClick(e)) return true;
   if((b=g('[data-vbtab]'))){ vGoTab(b.dataset.vbtab); return true; }
   if((b=g('[data-vbf]'))){ VBV.f=b.dataset.vbf; renderConj(); return true; }
   if((b=g('[data-vblv]'))){ const x=b.dataset.vblv; VBV.lv=x==='all'?'all':+x; renderConj(); return true; }
