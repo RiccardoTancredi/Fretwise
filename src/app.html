@@ -7988,9 +7988,35 @@ function pushVerbsSoon(){ if(!vPushT) vPushT=setTimeout(vPushNow,4000); }
 function vPushNow(){ clearTimeout(vPushT); vPushT=0; pushVerbs(); }
 document.addEventListener('visibilitychange',()=>{ if(document.hidden&&vPushT) vPushNow(); });
 addEventListener('pagehide',()=>{ if(vPushT) vPushNow(); });
+/* ---------- verb progress, packed ---------- */
+// The cloud indexes every value inside a document, 40,000 at most: with a field for each number of each form, saving would
+// stop at about 2,800 forms. So it all goes in one text. A form is "pres|0,b,n,ok,r,due,last,f,d", numbers in base 36, grouped
+// by verb; an entry that doesn't fit that shape is kept whole in x, so nothing is dropped
+const V_PF=['b','n','ok','r','due','last','f','d'];
+function vPackMap(m){
+  const g={}, x={};
+  Object.entries(m||{}).forEach(([k,e])=>{
+    const i=k.indexOf('|'), plain=i>0&&!/[,;]/.test(k)&&e&&Object.keys(e).every(f=>f==='d'?/^\w+$/.test(e.d):V_PF.includes(f)&&Number.isSafeInteger(e[f])&&e[f]>=0);
+    if(!plain){ x[k]=e; return; }
+    const v=k.slice(0,i); (g[v]||(g[v]=[])).push(k.slice(i+1)+','+V_PF.map(f=>e[f]==null?'':f==='d'?e.d:e[f].toString(36)).join().replace(/,+$/,''));
+  });
+  Object.keys(g).forEach(v=>{ g[v]=g[v].join(';'); }); return {g,x};
+}
+function vUnpackMap(o){
+  const m={}; Object.entries((o||{}).g||{}).forEach(([v,s])=>s.split(';').forEach(t=>{ const a=t.split(','), e={}; V_PF.forEach((f,i)=>{ const y=a[i+1]; if(y) e[f]=f==='d'?y:parseInt(y,36); }); m[v+'|'+a[0]]=e; }));
+  return Object.assign(m,(o||{}).x);
+}
+const vPack=b=>({v:2,upd:b.upd,z:JSON.stringify({p:vPackMap(b.p),tr:vPackMap(b.tr),off:b.off,foff:b.foff,hist:b.hist.slice(-200),days:b.days,set:b.set})});
+// a copy this version can't read throws: then nothing is saved over it
+function vUnpack(d){
+  if(!d) return null; if(d.v!==2) throw new Error('unknown version of the verb progress');
+  const x=JSON.parse(d.z); return Object.assign(x,{p:vUnpackMap(x.p),tr:vUnpackMap(x.tr),upd:d.upd});
+}
+/* ---------- end of packed verb progress ---------- */
+let vPushErr=false;
 async function pushVerbs(){
   if(!verbsDoc) return; if(vWriting){ vAgain=true; return; } vWriting=true;
-  try{ await verbsDoc.set({p:VB.p,tr:VB.tr,off:VB.off,foff:VB.foff,hist:VB.hist.slice(-200),days:VB.days,set:VB.set,upd:VB.upd,v:1}); }catch(e){}
+  try{ await verbsDoc.set(vPack(VB)); vPushErr=false; }catch(e){ vPushErr=true; }
   vWriting=false; if(vAgain){ vAgain=false; pushVerbs(); }
 }
 function mergeVerbs(x){
@@ -8008,13 +8034,20 @@ function mergeVerbs(x){
 function vFixDays(){
   VB.hist.forEach(h=>{ const l=vParse(h.k).lang, d=VB.days[romeDay(h.t)]; if(l!=='es'&&d&&String(h.t) in d){ d[vDayKey(l,h.t)]=d[h.t]; delete d[h.t]; } });
 }
-// Translate words this device has and the cloud copy doesn't: a device still on a version without Translate saves without them
-const trMissing=x=>!!x&&Object.entries(VB.tr).some(([k,v])=>{ const m=(x.tr||{})[k]; return !m||(m.last||0)<(v.last||0); });
+// answers this device has and the cloud copy doesn't
+const vMissing=x=>!x||['p','tr'].some(f=>Object.entries(VB[f]).some(([k,v])=>{ const m=(x[f]||{})[k]; return !m||(m.last||0)<(v.last||0); }));
+// verbs2 holds the packed copy. The one before it (verbs) is only read: it stays as it was, and a device not yet on this
+// version goes on saving there, so what it adds is brought in too
 async function connectVerbs(db,uid){
   try{
-    const ref=db.doc('data/users/'+uid+'/verbs'); const s=await ref.get(), d=s.exists?s.data():null, lu=VB.upd;
-    mergeVerbs(d); verbsDoc=ref; vStore(); if(trMissing(d)) vSave(); else if(!d||lu>(d.upd||0)) await pushVerbs();
-    ref.onSnapshot(sn=>{ const x=sn.exists?sn.data():null; if(!x||x.upd===VB.upd) return; mergeVerbs(x); if(trMissing(x)) vSave(); else vStore(); if(view==='conj'&&!(VBV&&VBV.tab==='train'&&VT&&VT.phase==='ask')) renderConj(); else if(view==='home') renderToday(); },()=>{});
+    const path='data/users/'+uid+'/verbs', ref=db.doc(path+'2'), oldRef=db.doc(path);
+    const [s,o]=await Promise.all([ref.get(),oldRef.get()]), d=s.exists?vUnpack(s.data()):null, od=o.exists?o.data():null, lu=VB.upd;
+    let oldUpd=od?od.upd||0:0;
+    mergeVerbs(od); mergeVerbs(d); verbsDoc=ref; vStore(); if(vMissing(d)||lu>(d.upd||0)||oldUpd>(d.upd||0)) vSave();
+    const show=()=>{ if(view==='conj'&&!(VBV&&VBV.tab==='train'&&VT&&VT.phase==='ask')) renderConj(); else if(view==='home') renderToday(); };
+    ref.onSnapshot(sn=>{ let x=null; try{ x=sn.exists?vUnpack(sn.data()):null; }catch(e){ verbsDoc=null; return; }
+      if(!x||x.upd===VB.upd) return; mergeVerbs(x); if(vMissing(x)) vSave(); else vStore(); show(); },()=>{});
+    oldRef.onSnapshot(sn=>{ const x=sn.exists?sn.data():null; if(!x||(x.upd||0)<=oldUpd) return; oldUpd=x.upd; mergeVerbs(x); vSave(); show(); },()=>{});
   }catch(e){}
 }
 // Spanish keys are bare ("ser|pres|0"); other languages carry theirs ("fr:être|pres|0")
@@ -8961,7 +8994,7 @@ function vSettingsHtml(){
 }
 function vStatsHtml(){
   const T=vTally(), items=T.items, seen=items.length-T.fresh.length, mastered=T.mastered;
-  return `<h2>${V_L.en} verbs</h2><div class="totals">${VERBS.filter(vActive).length} verbs active · ${items.length} forms in training · ${seen} practised · ${mastered} mastered · ${vDueCount()} due now</div><div class="hint" style="margin-top:6px">${verbsDoc?'Progress saved to your account':'Progress saved in this browser'}.</div>`;
+  return `<h2>${V_L.en} verbs</h2><div class="totals">${VERBS.filter(vActive).length} verbs active · ${items.length} forms in training · ${seen} practised · ${mastered} mastered · ${vDueCount()} due now</div><div class="hint" style="margin-top:6px">${vPushErr?'The last save to your account didn’t work: your answers are safe in this browser, and it tries again at the next one':verbsDoc?'Progress saved to your account':'Progress saved in this browser'}.</div>`;
 }
 
 function vClick(e){
