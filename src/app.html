@@ -8249,7 +8249,8 @@ function vGoTab(tab){
   VBV={tab}; renderConj(); scrollTo(0,0);
 }
 function vTabsHtml(){
-  return `<div class="vhead"><div class="chips" role="tablist" aria-label="Verbs">${[['train','Train'],['tr',`Translate${trDue().length?` · ${trDue().length}`:''}`],['verbs','Verbs'],['rules','Rules'],['hist','History']].map(o=>`<button type="button" class="chip" role="tab" data-vbtab="${o[0]}" aria-selected="${VBV.tab===o[0]}" aria-pressed="${VBV.tab===o[0]}">${o[1]}</button>`).join('')}</div><button type="button" class="btn quiet sm" data-vbact="close">Languages</button></div>`;
+  const due=trDue().length;
+  return `<div class="vhead"><div class="chips" role="tablist" aria-label="Verbs">${[['train','Train'],['tr',`Translate${due?` <span class="rdue" title="${due} ${due===1?'word':'words'} to review">${due}</span>`:''}`],['verbs','Verbs'],['rules','Rules'],['hist','History']].map(o=>`<button type="button" class="chip" role="tab" data-vbtab="${o[0]}" aria-selected="${VBV.tab===o[0]}" aria-pressed="${VBV.tab===o[0]}">${o[1]}</button>`).join('')}</div><button type="button" class="btn quiet sm" data-vbact="close">Languages</button></div>`;
 }
 // a covered card: say the form out loud, tap to see it, tap again for the next one, up to the daily goal
 function vTrainHtml(){
@@ -8279,6 +8280,7 @@ const trFresh=()=>VERBS.filter(v=>!VB.tr[trKey(v.inf)]).map(v=>v.inf);
 // due now, the least known first, the longest due first
 const trDue=()=>{ const now=Date.now(), x=v=>VB.tr[trKey(v)];
   return VERBS.map(v=>v.inf).filter(v=>x(v)&&x(v).due<=now).sort((a,b)=>((x(a).b||0)-(x(b).b||0))||(x(a).due-x(b).due)); };
+const trIsDue=(inf,lang=VL)=>{ const x=VB.tr[trKey(inf,lang)]; return !!x&&x.due<=Date.now(); };
 const trVerb=inf=>VERBS.find(v=>v.inf===inf);
 const trStarted=()=>VERBS.filter(v=>VB.tr[trKey(v.inf)]).map(v=>v.inf);
 const TR_PRACTICE=20, trFlip=d=>d==='f2i'?'i2f':'f2i';
@@ -8293,7 +8295,7 @@ function trStart(mode){
   else{
     // half the cards each way; a review asks a word the other way from its last time
     let d=Math.random()<.5?'f2i':'i2f';
-    VTR.phase='quiz'; VTR.qi=0; VTR.queue=ids.map(inf=>{ const last=mode==='review'&&VB.tr[trKey(inf)].d; d=trFlip(d); return {inf,dir:last?trFlip(last):d}; }); trQ();
+    VTR.phase='quiz'; VTR.qi=0; VTR.queue=ids.map(inf=>{ const last=trIsDue(inf)&&VB.tr[trKey(inf)].d; d=trFlip(d); return {inf,dir:last?trFlip(last):d}; }); trQ();
   }
   renderConj(); scrollTo(0,0);
 }
@@ -8313,8 +8315,9 @@ function trGrade(inf,ok){
 }
 function trJudge(ok){
   const q=VTR&&VTR.q; if(!q||!q.shown) return;
-  // the first answer sets the word's review (a new word must be right both ways); practice leaves reviews as they are
-  if(!q.again&&VTR.results[q.inf]!==false&&(!(q.inf in VTR.results)||!ok)){ VTR.results[q.inf]=ok; if(VTR.mode!=='practice') trGrade(q.inf,ok); }
+  // the first answer sets the word's review (a new word must be right both ways); in practice, only a word
+  // that was due: its review is done, so Review doesn't ask it again. The others keep their dates
+  if(!q.again&&VTR.results[q.inf]!==false&&(!(q.inf in VTR.results)||!ok)){ VTR.results[q.inf]=ok; if(VTR.mode!=='practice'||trIsDue(q.inf,VTR.lang)) trGrade(q.inf,ok); }
   if(!ok) VTR.queue.push({inf:q.inf,dir:q.dir,again:true});   // forgotten: back at the end of the round, as often as it is forgotten
   VTR.qi++;
   if(VTR.qi<VTR.queue.length) trQ();
@@ -8358,7 +8361,7 @@ function trHtml(){
   const done=VTR&&VTR.lang===VL&&VTR.phase==='done'?VTR:null;
   if(done){
     const right=done.ids.filter(x=>done.results[x]).length;
-    h+=`<div class="wsum"><b>${right}/${done.ids.length}</b> remembered first time. ${done.mode==='learn'?'They come back for review tomorrow.':done.mode==='practice'?'This was practice: the scheduled reviews stay as they were.':'Remembered words wait longer before coming back; forgotten ones come back tomorrow.'}</div>`;
+    h+=`<div class="wsum"><b>${right}/${done.ids.length}</b> remembered first time. ${done.mode==='learn'?'They come back for review tomorrow.':done.mode==='practice'?'Words that were due count as reviewed; the others keep their dates.':'Remembered words wait longer before coming back; forgotten ones come back tomorrow.'}</div>`;
     h+=`<ul class="wlist">${done.ids.map(x=>{ const v=trVerb(x); return v?`<li class="${done.results[x]?'ok':'no'}"><b>${esc(v.inf)}</b><span>${esc(v.it)}</span></li>`:''; }).join('')}</ul>`;
   }
   const due=trDue().length, nx=trNext(), prac=Math.min(TR_PRACTICE,trStarted().length), fresh=trFresh().length, left=Math.min(trNewLeft(),fresh), seen=VERBS.length-fresh;
@@ -8370,7 +8373,7 @@ function trHtml(){
     <div class="pcard done"><div class="pct"><b>Known</b><span>${known} known of ${seen} started</span></div></div>
   </div>`;
   h+=`<div class="field trfield"><span class="fl">New words a day in ${esc(lname)}</span><div class="chips">${TR_NEW_OPTS.map(n=>`<button type="button" class="chip" data-trnew="${n}" aria-pressed="${trNewDay()===n}">${n}</button>`).join('')}</div></div>`;
-  h+=`<div class="hint">The verbs of ${esc(lname)} with their Italian meaning, the most common first. New ones come five at a time: read them, then recall each one both ways without options, tap to check and say whether you remembered it. Reviews come back after 1, 3, 7, 30 and 90 days; Practise asks up to ${TR_PRACTICE} at random, any time, and leaves those dates alone. This tab doesn’t count for Train’s daily goal.</div>`;
+  h+=`<div class="hint">The verbs of ${esc(lname)} with their Italian meaning, the most common first. New ones come five at a time: read them, then recall each one both ways without options, tap to check and say whether you remembered it. Reviews come back after 1, 3, 7, 30 and 90 days; Practise asks up to ${TR_PRACTICE} at random, any time: a word that was due counts as reviewed, the others keep their dates. This tab doesn’t count for Train’s daily goal.</div>`;
   return h;
 }
 function trClick(e){
