@@ -7966,12 +7966,11 @@ const V_ABOUT={
 const V_KEY='fretwise.verbs';
 const V_SET_DEF={tenses:['pres','pret','impf','cond','fut','spres'],vos:true,goal:20,t:0};
 // new forms a day in each language (0: reviews only), counted from when each form was first seen
-const vRevToday=()=>{ const t0=startOfDay(Date.now()); return vItems().filter(k=>{ const p=VB.p[k]; return p&&(p.last||0)>=t0&&(p.f||0)<t0; }).length; };
-function vPlan(){ const items=vItems(), now=Date.now(), t0=startOfDay(now), untouched=items.filter(k=>{ const p=VB.p[k]; return p&&p.due<=now&&(p.last||0)<t0; }).length;
-  return dayPlan(vGoal(),untouched+vRevToday(),items.filter(k=>!VB.p[k]).length+vNewToday()); }
+const vRevToday=()=>vTally().revToday;
+function vPlan(){ const t=vTally(); return dayPlan(vGoal(),t.untouched+t.revToday,t.fresh.length+t.newToday); }
 const vNewMax=()=>vPlan().nw;
 const vRevLeft=()=>Math.max(0,vPlan().rev-vRevToday());
-const vNewToday=()=>{ const t0=startOfDay(Date.now()); return vItems().filter(k=>VB.p[k]&&(VB.p[k].f||0)>=t0).length; };
+const vNewToday=()=>vTally().newToday;
 const vNewLeft=()=>Math.max(0,vNewMax()-vNewToday());
 let VB={p:{},tr:{},off:{},foff:{},hist:[],days:{},set:Object.assign({},V_SET_DEF),upd:0}, verbsDoc=null, vWriting=false, vAgain=false;
 // VBV: null (Words), or the open verbs screen: {tab:'train'|'verbs'|'hist'} or {tab:'verb', inf, g, open, back}
@@ -7980,8 +7979,15 @@ function vLoad(){
   try{ const x=JSON.parse(LOCAL.getItem(V_KEY)||'null'); if(x&&x.p) VB=Object.assign(VB,x); }catch(e){}
   VB.tr=VB.tr||{}; VB.off=VB.off||{}; VB.foff=VB.foff||{}; VB.hist=VB.hist||[]; VB.days=VB.days||{}; VB.set=Object.assign({},V_SET_DEF,VB.set||{}); vFixDays();
 }
-function vStore(){ try{ LOCAL.setItem(V_KEY,JSON.stringify(VB)); }catch(e){} }
-function vSave(){ VB.upd=Date.now(); pruneDays(VB.days); vStore(); pushVerbs(); }
+function vStore(){ V_VER++; try{ LOCAL.setItem(V_KEY,JSON.stringify(VB)); }catch(e){} }
+function vSave(){ VB.upd=Date.now(); pruneDays(VB.days); vStore(); pushVerbsSoon(); }
+// The whole history goes up at each save: while answering, one save every few seconds, and at once on leaving the app.
+// This device keeps every answer right away, so nothing is lost if that last save doesn't make it: it goes at the next start
+let vPushT=0;
+function pushVerbsSoon(){ if(!vPushT) vPushT=setTimeout(vPushNow,4000); }
+function vPushNow(){ clearTimeout(vPushT); vPushT=0; pushVerbs(); }
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&vPushT) vPushNow(); });
+addEventListener('pagehide',()=>{ if(vPushT) vPushNow(); });
 async function pushVerbs(){
   if(!verbsDoc) return; if(vWriting){ vAgain=true; return; } vWriting=true;
   try{ await verbsDoc.set({p:VB.p,tr:VB.tr,off:VB.off,foff:VB.foff,hist:VB.hist.slice(-200),days:VB.days,set:VB.set,upd:VB.upd,v:1}); }catch(e){}
@@ -8026,19 +8032,41 @@ const vSayOn=(lang=VL)=>lang==='es'?!!VB.set.say:!!((VB.set.ls||{})[lang]??VB.se
 function vSetSay(on){ if(VL==='es') VB.set.say=on; else VB.set.ls=Object.assign({},VB.set.ls,{[VL]:on}); }
 function vSetGoal(n){ if(VL==='es') VB.set.goal=n; else VB.set.lg=Object.assign({},VB.set.lg,{[VL]:n}); VB.set.t=Date.now(); }
 // every form in training: active verbs, chosen tenses, all persons (vosotros if wanted)
+// The list is long (36,000 forms with 1000 verbs and six tenses) and one screen asks for it many times, so it is kept
+// per language and built again only when the verbs, forms or tenses in training change; V_VER moves on at every save
+let V_VER=0; const V_ITEMS={}, V_TALLY={};
 function vItems(){
+  const c=V_ITEMS[VL]; if(c&&c.ver===V_VER) return c.out;
+  const on=f=>Object.keys(f||{}).filter(k=>favOn(f,k)).join(), sig=vTen().join()+'#'+on(VB.off)+'#'+on(VB.foff);
+  if(c&&c.sig===sig){ c.ver=V_VER; return c.out; }
+  const out=vBuildItems(); V_ITEMS[VL]={ver:V_VER,sig,out}; return out;
+}
+// everything the counters and the picker need, counted in one pass after each save (and each minute, as cards fall due)
+function vTally(){
+  const now=Date.now(), min=Math.floor(now/60000), items=vItems(), c=V_TALLY[VL]; if(c&&c.ver===V_VER&&c.min===min&&c.items===items) return c;
+  const t0=startOfDay(now), t={ver:V_VER,min,items,due:[],fresh:[],untouched:0,revToday:0,newToday:0,mastered:0};
+  for(const k of items){
+    const p=VB.p[k]; if(!p){ t.fresh.push(k); continue; }
+    const today=(p.last||0)>=t0;
+    if(p.due<=now){ t.due.push(k); if(!today) t.untouched++; }
+    if((p.f||0)>=t0) t.newToday++; else if(today) t.revToday++;
+    if(p.b>=5) t.mastered++;
+  }
+  return V_TALLY[VL]=t;
+}
+function vBuildItems(){
   const out=[];
   const ten=vTen();
   VERBS.filter(vActive).forEach(v=>V_TENSES.forEach(t=>{ if(ten.indexOf(t.id)<0) return;
     vPersonsOf(t.id).forEach(p=>{ const k=vKey(v,t.id,p); if(favOn(VB.foff,k)||vForm(v,t.id,p)==null) return; out.push(k); }); }));
   return out;
 }
-const vDueCount=()=>{ const now=Date.now(); return vItems().filter(k=>VB.p[k]&&VB.p[k].due<=now).length; };
+const vDueCount=()=>vTally().due.length;
 // next form, at random across verbs, tenses and persons: a missed one now and then, forms due, and new ones
 function vPick(){
   const items=vItems(); if(!items.length) return null;
   const now=Date.now(), recent=VB.hist.slice(-4).map(h=>h.k), rnd=x=>x[Math.floor(Math.random()*x.length)];
-  const due=items.filter(k=>VB.p[k]&&VB.p[k].due<=now&&recent.indexOf(k)<0), fresh=vNewLeft()>0?items.filter(k=>!VB.p[k]):[];
+  const T=vTally(), due=T.due.filter(k=>recent.indexOf(k)<0), fresh=vNewLeft()>0?T.fresh:[];
   const t0=startOfDay(now), missed=due.filter(k=>!VB.p[k].b&&(VB.p[k].last||0)>=t0);
   // today's missed ones now and then; reviews up to the day's share, the least known first; then today's new forms
   if(missed.length&&Math.random()<.5) return {k:rnd(missed)};
@@ -8047,7 +8075,7 @@ function vPick(){
   if(fresh.length) return {k:rnd(fresh)};
   // the day's plan is done: the reviews waiting for the next days come forward, then practice
   if(due.length){ due.sort((a,b)=>(VB.p[a].b-VB.p[b].b)||(VB.p[a].due-VB.p[b].due)); return {k:due[0],extra:true}; }
-  { const last=VB.hist.length?VB.hist[VB.hist.length-1].k:null, again=items.filter(k=>VB.p[k]&&VB.p[k].due<=now);
+  { const last=VB.hist.length?VB.hist[VB.hist.length-1].k:null, again=T.due;
     if(again.length) return {k:(again.find(k=>k!==last)||again[0])}; }
   const pool=items.filter(k=>recent.indexOf(k)<0); return {k:rnd(pool.length?pool:items),practice:true};
 }
@@ -8116,7 +8144,7 @@ const vCanSay=()=>typeof window.speechSynthesis!=='undefined'&&typeof window.Spe
 // for the language often meant one of those; Premium, Enhanced, Siri and Google voices come first.
 let V_VOICES=[];
 const vLoadVoices=()=>{ try{ V_VOICES=speechSynthesis.getVoices()||[]; }catch(e){ V_VOICES=[]; } };
-if(vCanSay()){ vLoadVoices(); try{ speechSynthesis.addEventListener('voiceschanged',()=>{ vLoadVoices(); if(VBV&&$('vjsettings')) $('vjsettings').innerHTML=vSettingsHtml(); }); }catch(e){} }
+if(vCanSay()){ vLoadVoices(); try{ speechSynthesis.addEventListener('voiceschanged',()=>{ vLoadVoices(); if(VBV&&$('vjsettings')) vDrawSettings(); }); }catch(e){} }
 const V_NOVELTY=/^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Deranged|Eddy|Flo|Fred|Good News|Grandma|Grandpa|Hysterical|Jester|Junior|Kathy|Organ|Pipe Organ|Ralph|Reed|Rocko|Sandy|Shelley|Superstar|Trinoids|Whisper|Wobble|Zarvox)\b/i;
 const V_GOODV={es:/Mónica|Monica|Jorge|Marisol|Paulina|Helena|Laura|Pablo|Elvira|Álvaro|Alvaro|Dalia/i,fr:/Thomas|Amélie|Amelie|Audrey|Aurélie|Aurelie|Marie|Denise|Henri|Vivienne/i,ca:/Montse|Jordi|Joana|Arnau|Enric/i};
 const vVoiceLang=x=>String(x.lang||'').replace('_','-').toLowerCase();
@@ -8194,14 +8222,14 @@ function vTabsHtml(){
 function vTrainHtml(){
   const goal=vGoal(), n=vToday(); let h=vTabsHtml();
   h+=`<div class="vgoal"><div class="vbar"><i style="width:${Math.min(100,Math.round(n/goal*100))}%"></i></div><div class="vgl"><span>Daily goal</span><span class="mono">${n} / ${goal}</span></div></div>`;
-  { const all=vDueCount(), cap=Math.min(all,vRevLeft()); h+=`<div class="queue"><span><b class="mono">${cap}</b> ${cap===1?'review':'reviews'} today${all>cap?` <small>(${all-cap} more wait for the next days${cap||vNewLeft()?'':'; going on brings them forward'})</small>`:''}</span><span><b class="mono">${vItems().some(k=>!VB.p[k])?vNewLeft():0}</b> new left today</span></div>`; }
+  { const all=vDueCount(), cap=Math.min(all,vRevLeft()); h+=`<div class="queue"><span><b class="mono">${cap}</b> ${cap===1?'review':'reviews'} today${all>cap?` <small>(${all-cap} more wait for the next days${cap||vNewLeft()?'':'; going on brings them forward'})</small>`:''}</span><span><b class="mono">${vTally().fresh.length?vNewLeft():0}</b> new left today</span></div>`; }
   if(VBV.celebrate||n>=goal&&V_CONT[VL]!==romeDay()&&!(VT&&VT.phase==='shown')) return h+vGoalHtml(!!VBV.celebrate);
   if(!VT) return h+`<div class="hint">Nothing to practise: turn on at least one verb and one tense (Verbs tab and Settings).</div>`;
   const {v,tid,p}=vParse(VT.k), t=V_T[tid], shown=VT.phase==='shown';
   h+=`<div class="wcard vcard vtap" role="button" tabindex="0" data-vbtap aria-label="${shown?'Next form':'Show the answer'}"><div class="vit">${esc(v.it)}</div><div class="vinf">${esc(v.inf)}</div>${vTenseChips(t)}<div class="vperson">${esc(VT.pron||V_PERSONS[p])}</div>`
     +(shown?`<div class="vans">${vFormHtml(v,tid,p)}</div><div class="vcstars" title="How well you know this form">${vStarsHtml(VB.p[VT.k]?VB.p[VT.k].b:0)}</div><div class="vjudge"><button type="button" class="vno" data-vbact="missed" aria-label="I didn’t know it" title="I didn’t know it">${V_ICON.down}</button><button type="button" class="vyes" data-vbact="knew" aria-label="I knew it" title="I knew it">${V_ICON.up}</button></div>`:`<div class="vblank">${tid==='impn'?'<span>no</span>':''}<i></i></div><div class="hint">Say it out loud, then tap to show the answer</div>`)+`</div>`;
   h+=`<div class="vtools"><button type="button" class="btn" data-vbact="hist" aria-label="History" title="History">${V_ICON.hist}</button><button type="button" class="btn" data-vbact="book" aria-label="Conjugation of ${esc(v.inf)}" title="Conjugation table">${V_ICON.book}</button>${vCanSay()?`<button type="button" class="btn" data-vbact="say" aria-label="Listen" title="${shown?'Listen to the answer':'Listen to the verb'}">${V_ICON.say}</button>`:''}</div>`;
-  if(VT.practice) h+=`<div class="hint">${vNewMax()&&vItems().some(k=>!VB.p[k])?`Today’s reviews are done and so are the ${vNewMax()} new forms`:'Nothing due right now'}, so this is practice: it doesn’t change your review schedule.</div>`;
+  if(VT.practice) h+=`<div class="hint">${vNewMax()&&vTally().fresh.length?`Today’s reviews are done and so are the ${vNewMax()} new forms`:'Nothing due right now'}, so this is practice: it doesn’t change your review schedule.</div>`;
   h+=`<div class="hint">Each form has its own review: it comes back after 1, 3, 7, 30 and 90 days. 👎 brings it back in a few cards; 👍, or tapping the card again, counts it as known. Verbs, tenses and persons come at random.</div>`;
   return h;
 }
@@ -8932,7 +8960,7 @@ function vSettingsHtml(){
   return h;
 }
 function vStatsHtml(){
-  const items=vItems(), seen=items.filter(k=>VB.p[k]).length, mastered=items.filter(k=>VB.p[k]&&VB.p[k].b>=5).length;
+  const T=vTally(), items=T.items, seen=items.length-T.fresh.length, mastered=T.mastered;
   return `<h2>${V_L.en} verbs</h2><div class="totals">${VERBS.filter(vActive).length} verbs active · ${items.length} forms in training · ${seen} practised · ${mastered} mastered · ${vDueCount()} due now</div><div class="hint" style="margin-top:6px">${verbsDoc?'Progress saved to your account':'Progress saved in this browser'}.</div>`;
 }
 
@@ -9018,8 +9046,10 @@ function renderConj(){
     return;
   }
   $('vjSettingsPanel').hidden=false; $('vjbody').innerHTML=verbsHtml(); verbsAfterRender();
-  $('vjsettings').innerHTML=vSettingsHtml(); $('vjstats').innerHTML=vStatsHtml();
+  vDrawSettings(); $('vjstats').innerHTML=vStatsHtml();
 }
+let vSetShown='';
+function vDrawSettings(){ const h=vSettingsHtml(); if(h!==vSetShown||!$('vjsettings').firstChild) $('vjsettings').innerHTML=vSetShown=h; }
 $('vjbody').addEventListener('click',e=>{ const l=e.target.closest('[data-vblang]'); if(l){ openVerbs(l.dataset.vblang); return; } if(VBV) vClick(e); });
 $('vjsettings').addEventListener('change',e=>{
   if(VBV&&e.target.matches('[data-vbvoice]')){ const st=VB.set; st.voice=Object.assign({},st.voice); if(e.target.value) st.voice[VL]=e.target.value; else delete st.voice[VL]; vSave(); vSay(vForm(VERBS[0],'pres',0)); return; }
