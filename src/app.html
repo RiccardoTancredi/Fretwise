@@ -198,6 +198,7 @@ svg .mk-sel circle.c{fill:var(--pearl);fill-opacity:.92} svg .mk-sel text{fill:#
 .feedback{min-height:1.5em;font-weight:700}
 .feedback.good{color:var(--good)} .feedback.bad{color:var(--bad)} .feedback.info{color:var(--muted);font-weight:400}
 .hint{font-size:.82rem;color:var(--muted)}
+.vfull{margin-bottom:14px;padding:10px 12px;border:1px solid var(--mark);border-radius:10px;font-size:.86rem;line-height:1.45}
 kbd{font-family:var(--font-mono);font-size:.78rem;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--surface-2)}
 
 /* chord shapes */
@@ -7972,26 +7973,43 @@ const vNewMax=()=>vPlan().nw;
 const vRevLeft=()=>Math.max(0,vPlan().rev-vRevToday());
 const vNewToday=()=>vTally().newToday;
 const vNewLeft=()=>Math.max(0,vNewMax()-vNewToday());
-let VB={p:{},tr:{},off:{},foff:{},hist:[],days:{},set:Object.assign({},V_SET_DEF),upd:0}, verbsDoc=null, vWriting=false, vAgain=false;
+let VB={p:{},tr:{},off:{},foff:{},hist:[],days:{},set:Object.assign({},V_SET_DEF),upd:0}, vCloud=null, vWriting=false, vAgain=false;
 // VBV: null (Words), or the open verbs screen: {tab:'train'|'verbs'|'hist'} or {tab:'verb', inf, g, open, back}
 let VBV=null, VT=null;
 function vLoad(){
   try{ const x=JSON.parse(LOCAL.getItem(V_KEY)||'null'); if(x&&x.p) VB=Object.assign(VB,x); }catch(e){}
   VB.tr=VB.tr||{}; VB.off=VB.off||{}; VB.foff=VB.foff||{}; VB.hist=VB.hist||[]; VB.days=VB.days||{}; VB.set=Object.assign({},V_SET_DEF,VB.set||{}); vFixDays();
 }
-function vStore(){ V_VER++; try{ LOCAL.setItem(V_KEY,JSON.stringify(VB)); }catch(e){} }
-function vSave(){ VB.upd=Date.now(); pruneDays(VB.days); vStore(); pushVerbsSoon(); }
-// The whole history goes up at each save: while answering, one save every few seconds, and at once on leaving the app.
-// This device keeps every answer right away, so nothing is lost if that last save doesn't make it: it goes at the next start
+// vStoreErr: this browser couldn't keep the last save (its storage is full or blocked)
+let vStoreErr=false;
+function vStore(){ V_VER++; try{ vStoreErr=LOCAL.setItem(V_KEY,JSON.stringify(VB))===false; }catch(e){ vStoreErr=true; } }
+function vSave(){ VB.upd=Date.now(); pruneDays(VB.days); vStore(); V_DIRTY.add(V_MAIN); vKeepUnsent(); if(vStoreErr) vPushNow(); else pushVerbsSoon(); }
+// What changed goes up: while answering, one save every few seconds, and at once on leaving the app. This device keeps
+// every answer right away, and V_DIRTY (the documents still to send) too, so what doesn't make it goes at the next start
+const V_UNSENT_KEY='fretwise.verbs.unsent', V_DIRTY=new Set(), V_SENDING=new Set();
+function vKeepUnsent(){ try{ LOCAL.setItem(V_UNSENT_KEY,JSON.stringify([...new Set([...V_DIRTY,...V_SENDING])])); }catch(e){} }
 let vPushT=0;
 function pushVerbsSoon(){ if(!vPushT) vPushT=setTimeout(vPushNow,4000); }
 function vPushNow(){ clearTimeout(vPushT); vPushT=0; pushVerbs(); }
 document.addEventListener('visibilitychange',()=>{ if(document.hidden&&vPushT) vPushNow(); });
 addEventListener('pagehide',()=>{ if(vPushT) vPushNow(); });
+addEventListener('online',()=>{ if(V_DIRTY.size) pushVerbsSoon(); });
 /* ---------- verb progress, packed ---------- */
-// The cloud indexes every value inside a document, 40,000 at most: with a field for each number of each form, saving would
-// stop at about 2,800 forms. So it all goes in one text. A form is "pres|0,b,n,ok,r,due,last,f,d", numbers in base 36, grouped
-// by verb; an entry that doesn't fit that shape is kept whole in x, so nothing is dropped
+// The cloud indexes every value inside a document, 40,000 at most, and a document holds 1 MiB. With a field for each number
+// of each form, saving would stop at about 2,800 forms; with everything in one text, at about 17,700. So the text is split:
+// verbs3 has the settings, verbs left out, day log and history; verbs3-es-0 and the like the forms and translations of an
+// eighth of a language's verbs. Even with every form of every tense practised (300,000) each stays under the limit, and a
+// save sends only the documents that changed. The groups can't be renumbered without a new name for the documents. A form is "pres|0,b,n,ok,r,due,last,f,d", numbers in base 36, grouped by verb; an entry
+// that doesn't fit that shape is kept whole in x, so nothing is dropped
+const V_MAIN='verbs3', V_LGS=['es','fr','ca'], V_SPLIT=8;
+const V_DOCS=[V_MAIN,...V_LGS.flatMap(l=>Array.from({length:V_SPLIT},(_,i)=>`${V_MAIN}-${l}-${i}`))];
+// the document of an entry: f is 'p' (forms: "ser|pres|0", "fr:être|pres|0") or 'tr' (translations: "es|ser")
+const V_DOC_OF={p:new Map(),tr:new Map()};
+function vDocOf(f,k){
+  const i=k.indexOf('|'), id=f==='tr'||i<0?k:k.slice(0,i); let n=V_DOC_OF[f].get(id); if(n) return n;
+  const c=id.indexOf(f==='tr'?'|':':'), l=c>0?id.slice(0,c):'es', verb=id.slice(c+1); let h=2166136261; for(let j=0;j<verb.length;j++) h=Math.imul(h^verb.charCodeAt(j),16777619);
+  n=`${V_MAIN}-${V_LGS.includes(l)?l:'es'}-${((h^h>>>15)>>>0)%V_SPLIT}`; V_DOC_OF[f].set(id,n); return n;
+}
 const V_PF=['b','n','ok','r','due','last','f','d'];
 function vPackMap(m){
   const g={}, x={};
@@ -8006,18 +8024,50 @@ function vUnpackMap(o){
   const m={}; Object.entries((o||{}).g||{}).forEach(([v,s])=>s.split(';').forEach(t=>{ const a=t.split(','), e={}; V_PF.forEach((f,i)=>{ const y=a[i+1]; if(y) e[f]=f==='d'?y:parseInt(y,36); }); m[v+'|'+a[0]]=e; }));
   return Object.assign(m,(o||{}).x);
 }
-const vPack=b=>({v:2,upd:b.upd,z:JSON.stringify({p:vPackMap(b.p),tr:vPackMap(b.tr),off:b.off,foff:b.foff,hist:b.hist.slice(-200),days:b.days,set:b.set})});
-// a copy this version can't read throws: then nothing is saved over it
-function vUnpack(d){
-  if(!d) return null; if(d.v!==2) throw new Error('unknown version of the verb progress');
-  const x=JSON.parse(d.z); return Object.assign(x,{p:vUnpackMap(x.p),tr:vUnpackMap(x.tr),upd:d.upd});
+// the documents asked for, ready to save
+function vPack(b,names){
+  const parts={}, out={}; names.forEach(n=>{ parts[n]={p:{},tr:{}}; });
+  if(names.some(n=>n!==V_MAIN)) ['p','tr'].forEach(f=>{ for(const k in b[f]){ const o=parts[vDocOf(f,k)]; if(o) o[f][k]=b[f][k]; } });
+  names.forEach(n=>{ out[n]={v:3,upd:b.upd,z:JSON.stringify(n===V_MAIN?{off:b.off,foff:b.foff,hist:b.hist.slice(-200),days:b.days,set:b.set}:{p:vPackMap(parts[n].p),tr:vPackMap(parts[n].tr)})}; });
+  return out;
+}
+// v 3 is a document of the split copy, v 2 the whole progress in one text, as it was before. Anything else, or a broken
+// text, throws: then nothing is saved over it
+function vUnpack(d,v=3){
+  if(!d) return null; if(d.v!==v) throw new Error('unknown version of the verb progress');
+  const x=JSON.parse(d.z); if(x.p) x.p=vUnpackMap(x.p); if(x.tr) x.tr=vUnpackMap(x.tr); return Object.assign(x,{upd:d.upd});
+}
+// the documents that lack something b has; got: name -> what the cloud has there, or null
+function vMissing(b,got){
+  const out=new Set();
+  ['p','tr'].forEach(f=>{ for(const k in b[f]){ const n=vDocOf(f,k); if(!(n in got)||out.has(n)) continue; const m=((got[n]||{})[f]||{})[k]; if(!m||(m.last||0)<(b[f][k].last||0)) out.add(n); } });
+  if(V_MAIN in got){
+    const x=got[V_MAIN]||{}, have=new Set((x.hist||[]).map(h=>h.t+h.k)), days=x.days||{};
+    if(['off','foff'].some(f=>Object.entries(b[f]).some(([k,e])=>{ const m=(x[f]||{})[k]; return !m||(m.t||0)<(e.t||0); }))||b.hist.some(h=>!have.has(h.t+h.k))
+      ||Object.entries(b.days).some(([d,m])=>Object.keys(m).some(k=>!days[d]||!(k in days[d])))||(b.set.t||0)>((x.set||{}).t||0)) out.add(V_MAIN);
+  }
+  return out;
 }
 /* ---------- end of packed verb progress ---------- */
 let vPushErr=false;
+const vLinked=()=>!!vCloud&&V_DOCS.every(n=>vCloud[n].ok);
+// read a document and take in what it has; until that works, nothing is saved over it
+async function vRead(c,n){
+  const t=c[n], s=await t.ref.get(), d=s.exists?s.data():null; let x;
+  try{ x=vUnpack(d); }catch(e){ t.bad=true; throw e; }
+  t.ok=true; t.z=d&&d.z; mergeVerbs(x); return x;
+}
 async function pushVerbs(){
-  if(!verbsDoc) return; if(vWriting){ vAgain=true; return; } vWriting=true;
-  try{ await verbsDoc.set(vPack(VB)); vPushErr=false; }catch(e){ vPushErr=true; }
-  vWriting=false; if(vAgain){ vAgain=false; pushVerbs(); }
+  const c=vCloud; if(!c||!V_DIRTY.size) return; if(vWriting){ vAgain=true; return; } vWriting=true;
+  const names=[...V_DIRTY].filter(n=>c[n]&&!c[n].bad), unread=names.filter(n=>!c[n].ok); let err=false;
+  if(unread.length) await Promise.all(unread.map(n=>vRead(c,n).catch(()=>{ err=true; })));
+  const ready=names.filter(n=>c[n].ok), docs=vPack(VB,ready);
+  ready.forEach(n=>{ V_DIRTY.delete(n); V_SENDING.add(n); });
+  await Promise.all(ready.map(async n=>{
+    try{ c[n].z=docs[n].z; await c[n].ref.set(docs[n]); }catch(e){ err=true; V_DIRTY.add(n); }
+    V_SENDING.delete(n);
+  }));
+  vPushErr=err; vKeepUnsent(); vWriting=false; if(vAgain){ vAgain=false; pushVerbs(); }
 }
 function mergeVerbs(x){
   if(!x) return;
@@ -8034,20 +8084,30 @@ function mergeVerbs(x){
 function vFixDays(){
   VB.hist.forEach(h=>{ const l=vParse(h.k).lang, d=VB.days[romeDay(h.t)]; if(l!=='es'&&d&&String(h.t) in d){ d[vDayKey(l,h.t)]=d[h.t]; delete d[h.t]; } });
 }
-// answers this device has and the cloud copy doesn't
-const vMissing=x=>!x||['p','tr'].some(f=>Object.entries(VB[f]).some(([k,v])=>{ const m=(x[f]||{})[k]; return !m||(m.last||0)<(v.last||0); }));
-// verbs2 holds the packed copy. The one before it (verbs) is only read: it stays as it was, and a device not yet on this
-// version goes on saving there, so what it adds is brought in too
+// The two copies before this one (verbs, a field for each number; verbs2, one text) are only read: they stay as they were,
+// and a device not yet on this version goes on saving there, so what it adds is brought in too
 async function connectVerbs(db,uid){
   try{
-    const path='data/users/'+uid+'/verbs', ref=db.doc(path+'2'), oldRef=db.doc(path);
-    const [s,o]=await Promise.all([ref.get(),oldRef.get()]), d=s.exists?vUnpack(s.data()):null, od=o.exists?o.data():null, lu=VB.upd;
-    let oldUpd=od?od.upd||0:0;
-    mergeVerbs(od); mergeVerbs(d); verbsDoc=ref; vStore(); if(vMissing(d)||lu>(d.upd||0)||oldUpd>(d.upd||0)) vSave();
-    const show=()=>{ if(view==='conj'&&!(VBV&&VBV.tab==='train'&&VT&&VT.phase==='ask')) renderConj(); else if(view==='home') renderToday(); };
-    ref.onSnapshot(sn=>{ let x=null; try{ x=sn.exists?vUnpack(sn.data()):null; }catch(e){ verbsDoc=null; return; }
-      if(!x||x.upd===VB.upd) return; mergeVerbs(x); if(vMissing(x)) vSave(); else vStore(); show(); },()=>{});
-    oldRef.onSnapshot(sn=>{ const x=sn.exists?sn.data():null; if(!x||(x.upd||0)<=oldUpd) return; oldUpd=x.upd; mergeVerbs(x); vSave(); show(); },()=>{});
+    const at=n=>db.doc('data/users/'+uid+'/'+n), c={}; V_DOCS.forEach(n=>{ c[n]={ref:at(n),ok:false,bad:false,z:null}; });
+    const old=[['verbs',d=>d],['verbs2',d=>vUnpack(d,2)]].map(([n,read])=>({ref:at(n),upd:-1,take(s,before){ const d=s.exists?s.data():null; if(!d||(d.upd||0)<=this.upd) return false; let x; try{ x=read(d); }catch(e){ return false; } this.upd=d.upd||0; if(before) before(); mergeVerbs(x); return true; }}));
+    try{ (JSON.parse(LOCAL.getItem(V_UNSENT_KEY)||'[]')||[]).forEach(n=>{ if(c[n]) V_DIRTY.add(n); }); }catch(e){}
+    const got={};
+    await Promise.all([...old.map(async o=>{ try{ o.take(await o.ref.get()); }catch(e){} }),...V_DOCS.map(async n=>{ got[n]=null; try{ got[n]=await vRead(c,n); }catch(e){} })]);
+    pruneDays(VB.days); vMissing(VB,got).forEach(n=>V_DIRTY.add(n));
+    vCloud=c; vStore(); vKeepUnsent(); if(V_DIRTY.size) pushVerbsSoon();
+    // one answer elsewhere changes two documents: one redraw for both
+    let shT=0; const show=()=>{ clearTimeout(shT); shT=setTimeout(()=>{ if(view==='conj'&&!(VBV&&VBV.tab==='train'&&VT&&VT.phase==='ask')) renderConj(); else if(view==='home') renderToday(); },60); };
+    V_DOCS.forEach(n=>c[n].ref.onSnapshot(sn=>{
+      const t=c[n], d=sn.exists?sn.data():null; if(!d||(t.ok&&d.z===t.z)) return;
+      let x; try{ x=vUnpack(d); }catch(e){ t.ok=false; t.bad=true; return; }
+      t.ok=true; t.bad=false; t.z=d.z; mergeVerbs(x); pruneDays(VB.days);
+      vMissing(VB,{[n]:x}).forEach(m=>V_DIRTY.add(m)); vStore(); if(V_DIRTY.size){ vKeepUnsent(); pushVerbsSoon(); } show();
+    },()=>{}));
+    old.forEach(o=>o.ref.onSnapshot(sn=>{
+      let was; if(!o.take(sn,()=>{ was={p:Object.assign({},VB.p),tr:Object.assign({},VB.tr)}; })) return;
+      ['p','tr'].forEach(f=>{ for(const k in VB[f]) if(VB[f][k]!==was[f][k]) V_DIRTY.add(vDocOf(f,k)); });
+      vSave(); show();
+    },()=>{}));
   }catch(e){}
 }
 // Spanish keys are bare ("ser|pres|0"); other languages carry theirs ("fr:être|pres|0")
@@ -8131,14 +8191,14 @@ function vApply(had,ok,now){
 }
 function vGrade(ok){
   const k=VT.k, now=Date.now(), had=VB.p[k];
-  VB.p[k]=vApply(had,ok,now); VB.hist.push({k,ok:ok?1:0,t:now,pr:VT.pron||'',prev:had?Object.assign({},had):null}); VB.hist=VB.hist.slice(-200);
+  VB.p[k]=vApply(had,ok,now); V_DIRTY.add(vDocOf('p',k)); VB.hist.push({k,ok:ok?1:0,t:now,pr:VT.pron||'',prev:had?Object.assign({},had):null}); VB.hist=VB.hist.slice(-200);
   const d=romeDay(now); (VB.days[d]||(VB.days[d]={}))[vDayKey(VL,now)]=ok?1:0; vSave();
 }
 function vFlip(t){
   const i=VB.hist.findIndex(h=>h.t===t), h=VB.hist[i]; if(!h) return;
   h.ok=h.ok?0:1;
   const d=VB.days[romeDay(h.t)], dk=vDayKey(vParse(h.k).lang,h.t); if(d&&dk in d) d[dk]=h.ok;
-  if(!VB.hist.slice(i+1).some(x=>x.k===h.k)){                       // the form's latest answer sets its review
+  if(!VB.hist.slice(i+1).some(x=>x.k===h.k)){ V_DIRTY.add(vDocOf('p',h.k));                       // the form's latest answer sets its review
     if('prev' in h) VB.p[h.k]=vApply(h.prev,!!h.ok,h.t);
     else{ const v=VB.p[h.k]; if(v){ v.r=h.ok; if(h.ok){ v.ok=(v.ok||0)+1; v.b=Math.max(1,v.b||0); v.due=startOfDay(h.t)+SRS_DAYS[v.b]*DAY; } else { v.ok=Math.max(0,(v.ok||0)-1); v.b=0; v.due=h.t; } } }
   }
@@ -8311,7 +8371,7 @@ function trGrade(inf,ok){
   else { v=Object.assign({b:0,n:0,ok:0},had||{}); v.n++; v.last=now; v.r=0; if(!had) v.f=now; v.b=0; v.due=startOfDay(now)+DAY; }
   // d: the way it was last asked. After learning (asked both ways) neighbours get opposite ones, so reviews stay half and half
   v.d=VTR.mode==='learn'?(VTR.ids.indexOf(inf)%2?'f2i':'i2f'):VTR.q.dir;
-  VB.tr[k]=v; vSave();
+  VB.tr[k]=v; V_DIRTY.add(vDocOf('tr',k)); vSave();
 }
 function trJudge(ok){
   const q=VTR&&VTR.q; if(!q||!q.shown) return;
@@ -8995,9 +9055,14 @@ function vSettingsHtml(){
   h+=`<div class="field"><span class="fl">Forms a day in ${esc(V_L.en)}</span><div class="chips">${[10,20,30,50].map(n=>`<button type="button" class="chip mono" data-vbgoal="${n}" aria-pressed="${vGoal()===n}">${n}</button>`).join('')}<label class="goalin">or<input type="number" min="1" max="200" inputmode="numeric" data-vbgoalin value="${[10,20,30,50].indexOf(vGoal())<0?vGoal():''}" placeholder="any" aria-label="Another daily goal"></label></div><div class="hint">The one number for the day. ${dayPlanHint('forms')} Today: ${Math.min(vPlan().rev,vDueCount()+vRevToday())} reviews and ${vNewMax()} new.</div></div>`;
   return h;
 }
+// shown only when this browser couldn't keep the last answer; the others, if the account has them, are safe
+function vFullHtml(){
+  if(!vStoreErr) return '';
+  return `<div class="vfull" role="alert"><b>This browser can’t save your answers.</b> Its storage for this app is full or blocked. ${vLinked()&&!vPushErr?'New answers go to your account only: stay online while you train.':vCloud?'The save to your account didn’t work either: new answers will be lost when you close the app.':'New answers will be lost when you close the app: sign in to keep them in your account.'}</div>`;
+}
 function vStatsHtml(){
   const T=vTally(), items=T.items, seen=items.length-T.fresh.length, mastered=T.mastered;
-  return `<h2>${V_L.en} verbs</h2><div class="totals">${VERBS.filter(vActive).length} verbs active · ${items.length} forms in training · ${seen} practised · ${mastered} mastered · ${vDueCount()} due now</div><div class="hint" style="margin-top:6px">${vPushErr?'The last save to your account didn’t work: your answers are safe in this browser, and it tries again at the next one':verbsDoc?'Progress saved to your account':'Progress saved in this browser'}.</div>`;
+  return `<h2>${V_L.en} verbs</h2><div class="totals">${VERBS.filter(vActive).length} verbs active · ${items.length} forms in training · ${seen} practised · ${mastered} mastered · ${vDueCount()} due now</div><div class="hint" style="margin-top:6px">${vPushErr?vStoreErr?'The last save to your account didn’t work: it tries again at the next answer':'The last save to your account didn’t work: your answers are safe in this browser, and it tries again at the next one':vLinked()?'Progress saved to your account':'Progress saved in this browser'}.</div>`;
 }
 
 function vClick(e){
@@ -9081,7 +9146,7 @@ function renderConj(){
     $('vjstats').innerHTML=`<h2>How it works</h2><div class="hint">A covered card asks for a verb form: say it out loud, tap to see it, then 👍 or 👎. Every form comes back at growing intervals until you know it.</div>`;
     return;
   }
-  $('vjSettingsPanel').hidden=false; $('vjbody').innerHTML=verbsHtml(); verbsAfterRender();
+  $('vjSettingsPanel').hidden=false; $('vjbody').innerHTML=vFullHtml()+verbsHtml(); verbsAfterRender();
   vDrawSettings(); $('vjstats').innerHTML=vStatsHtml();
 }
 let vSetShown='';

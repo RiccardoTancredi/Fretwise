@@ -15,7 +15,8 @@ window.FretwiseAccountStorage={create(uid,backend){
     setItem(key,value){
       if(!active) return;
       const k=prefix+key, v=String(value); memory.set(k,v);
-      try{ backend.setItem(k,v); }catch(e){}
+      // false: kept for this page only (the browser's storage is full or blocked)
+      try{ backend.setItem(k,v); return true; }catch(e){ return false; }
     },
     removeItem(key){
       if(!active) return;

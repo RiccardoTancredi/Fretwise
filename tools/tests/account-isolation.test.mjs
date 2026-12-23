@@ -79,6 +79,13 @@ async function platform(initialUid = 'owner', waitForAuth = Promise.resolve(), o
   };
 }
 
+test('a save says whether the browser kept it', () => {
+  const create = factory(), disk = backend(), store = create('owner', disk);
+  assert.equal(store.setItem(keys[0], 'kept'), true);
+  disk.setItem = () => { throw new Error('QuotaExceededError'); };
+  assert.equal(store.setItem(keys[0], 'only in memory'), false); assert.equal(store.getItem(keys[0]), 'only in memory');
+});
+
 test('identity resolves before local state becomes available', async () => {
   let settle; const p = await platform('owner', new Promise(r => { settle = r; }));
   assert.equal(p.context.fretwiseStorage, undefined);

@@ -49,7 +49,7 @@ The repository is public, but your dictionaries are never in it:
 2. [`firestore.rules`](firestore.rules) lets an account read only its own data, and nobody can write the dictionaries from a browser.
 3. The app reads them only after you sign in with Google. Signing out removes the dictionary cache for that account. Local progress and settings are stored separately for each account, including a separate guest session.
 
-Progress (scores, review schedule, practice time) is saved in your browser and, once you sign in, synced through your account. The account panel also sets the appearance: like the device, always light or always dark, on every device. Switching accounts reloads the app before opening the other account’s data. Guest progress is not automatically imported on sign-in.
+Progress (scores, review schedule, practice time) is saved in your browser and, once you sign in, synced through your account. The account panel also sets the appearance: like the device, always light or always dark, on every device. Switching accounts reloads the app before opening the other account’s data. Guest progress is not automatically imported on sign-in. Conjugate splits its progress into 25 documents (`verbs3`, and eight for each language), so every form of every tense fits within Firestore’s limits; it warns on screen if the browser can no longer store answers.
 
 Older unscoped browser saves are left untouched but are not imported automatically: their owner cannot be established safely. Previously synced progress is restored from the signed-in account; local-only preferences and fretboard accuracy maps start fresh once.
 
