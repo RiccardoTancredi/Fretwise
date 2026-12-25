@@ -9,7 +9,7 @@ const esc=s=>String(s);
 const V=new Function('esc',src.slice(a,b)+';return {VERBS,V_TENSES,vConj,vRegConj,vForm,vKind,vMark,vLevel,vVerb,vPersonsOf,vInfo};')(esc);
 
 test('every verb has every form of every tense',()=>{
-  assert.equal(V.VERBS.length,1600);
+  assert.equal(V.VERBS.length,1700);
   for(const v of V.VERBS) for(const t of V.V_TENSES) for(const p of V.vPersonsOf(t.id)){
     const f=V.vForm(v,t.id,p);
     assert.ok(f&&!/undefined|null/.test(f),`${v.inf} ${t.id} ${p}: ${f}`);
@@ -75,7 +75,7 @@ test('French and Catalan: every form exists, its building blocks spell it, and i
   const c=src.indexOf('/* ---------- progress ---------- */');
   const W=new Function('esc',src.slice(a,c)+';return {vUseLang,V_LANGS,vForm,vFormTokens,vRules,vBuild,vPersonsOf};')(esc);
   for(const lang of ['es','fr','ca']){
-    W.vUseLang(lang); const L=W.V_LANGS[lang]; assert.equal(L.verbs.length,1600,lang);
+    W.vUseLang(lang); const L=W.V_LANGS[lang]; assert.equal(L.verbs.length,1700,lang);
     for(const v of L.verbs) for(const t of L.tenses) for(const p of W.vPersonsOf(t.id)){
       const f=W.vForm(v,t.id,p); if(f==null){ assert.ok(['pouvoir','haver'].includes(v.inf)&&t.id==='imp',`${lang} ${v.inf} ${t.id} ${p} missing`); continue; }
       assert.ok(!/undefined|null/.test(f),`${lang} ${v.inf} ${t.id} ${p}: ${f}`);
@@ -93,6 +93,6 @@ test('French and Catalan: every form exists, its building blocks spell it, and i
 
 test('je loses its e before a vowel or a silent h, not before an aspirated h',()=>{
   const line=src.match(/^const vSayForm=.*$/m)[0], say=new Function('VL',line+';return vSayForm;')('fr');
-  assert.deepEqual(['ai','habite','hérite','humilie','hâte','hausse','hais','haïsse','heurte','hale','harcèle','hallucine','congèle'].map(f=>say('je',f)),
-    ['j’ai','j’habite','j’hérite','j’humilie','je hâte','je hausse','je hais','je haïsse','je heurte','je hale','je harcèle','j’hallucine','je congèle']);
+  assert.deepEqual(['ai','habite','hérite','humilie','hâte','hausse','hais','haïsse','heurte','hale','harcèle','hallucine','hurle','hue','humanise','congèle'].map(f=>say('je',f)),
+    ['j’ai','j’habite','j’hérite','j’humilie','je hâte','je hausse','je hais','je haïsse','je heurte','je hale','je harcèle','j’hallucine','je hurle','je hue','j’humanise','je congèle']);
 });
