@@ -1,0 +1,32 @@
+# Conjugate verbs 1701–1750, the end of Conjugato's list (devastar was already in the app with 1601–1700: fregar takes its
+# place; French and Catalan equivalents not already there, or the nearest one)
+ES=[('fregar','lavare (i piatti), strofinare'),('arrullar','cullare; tubare'),('aderezar','condire'),('sobreestimar','sopravvalutare'),('despistar','sviare, disorientare; despistarse: distrarsi'),
+('disuadir','dissuadere'),('engrasar','ungere, lubrificare'),('martillar','martellare'),('bramar','bramire, mugghiare'),('varar','arenarsi; tirare in secca'),
+('desenredar','districare, sbrogliare'),('empaquetar','impacchettare'),('parpadear','sbattere le palpebre; lampeggiare'),('palpitar','palpitare'),('exiliar','esiliare'),
+('patinar','pattinare; slittare'),('babear','sbavare'),('remodelar','ristrutturare, rimodellare'),('tartamudear','balbettare'),('hostigar','tormentare, perseguitare'),
+('traficar','trafficare'),('embotellar','imbottigliare'),('zarpar','salpare'),('proscribir','proscrivere, proibire'),('reforestar','rimboschire'),
+('inquirir','indagare, informarsi'),('deshidratar','disidratare'),('subvertir','sovvertire'),('coludir','colludere'),('rallar','grattugiare'),
+('sosegar','calmare, acquietare'),('holgazanear','oziare, poltrire'),('entubar','intubare'),('naufragar','naufragare'),('dorar','dorare; rosolare'),
+('desbrozar','ripulire (dalle erbacce), sgombrare'),('maullar','miagolare'),('ronronear','fare le fusa'),('bufar','sbuffare'),('cacarear','fare coccodè; vantare'),
+('ulular','ululare'),('trinar','trillare, cinguettare'),('graznar','gracchiare, starnazzare'),('croar','gracidare'),('mugir','muggire'),
+('berrear','strillare, frignare'),('balar','belare'),('relinchar','nitrire'),('barritar','barrire'),('rebuznar','ragliare')]
+FR=[('récurer','strofinare, sgrassare'),('roucouler','tubare'),('assaisonner','condire'),('surestimer','sopravvalutare'),('dérouter','sviare, disorientare'),
+('dissuader','dissuadere'),('graisser','ungere, lubrificare'),('enfoncer','conficcare, affondare'),('bramer','bramire'),('enliser','s’enliser: arenarsi, impantanarsi'),
+('débrouiller','sbrogliare; se débrouiller: cavarsela'),('empaqueter','impacchettare'),('cligner','sbattere (gli occhi), strizzare (l’occhio)'),('tressaillir','trasalire, sussultare'),('exiler','esiliare'),
+('patiner','pattinare; slittare'),('baver','sbavare'),('remodeler','rimodellare'),('bégayer','balbettare'),('persécuter','perseguitare'),
+('trafiquer','trafficare'),('congestionner','congestionare, intasare'),('appareiller','salpare'),('proscrire','proscrivere, proibire'),('reboiser','rimboschire'),
+('fouiner','curiosare, ficcare il naso'),('déshydrater','disidratare'),('subvertir','sovvertire'),('comploter','complottare'),('râper','grattugiare'),
+('apaiser','placare, calmare'),('paresser','oziare, poltrire'),('intuber','intubare'),('sombrer','affondare, naufragare'),('dorer','dorare; rosolare'),
+('débroussailler','ripulire (dalle erbacce); dipanare'),('miauler','miagolare'),('ronronner','fare le fusa'),('haleter','ansimare'),('caqueter','fare coccodè; cianciare'),
+('ululer','ululare'),('gazouiller','cinguettare'),('croasser','gracchiare'),('coasser','gracidare'),('mugir','muggire'),
+('beugler','sbraitare; muggire'),('bêler','belare'),('hennir','nitrire'),('barrir','barrire'),('ruer','scalciare')]
+CA=[('escurar','lavare (i piatti), strofinare'),('bressolar','cullare'),('amanir','condire'),('sobreestimar','sopravvalutare'),('despistar','sviare, disorientare; despistar-se: distrarsi'),
+('dissuadir','dissuadere'),('greixar','ungere, lubrificare'),('martellejar','martellare'),('braolar','mugghiare, bramire'),('encallar','incagliarsi, arenarsi'),
+('desenredar','districare, sbrogliare'),('empaquetar','impacchettare'),('parpellejar','sbattere le palpebre; lampeggiare'),('palpitar','palpitare'),('exiliar','esiliare'),
+('patinar','pattinare; slittare'),('bavejar','sbavare'),('remodelar','ristrutturare, rimodellare'),('quequejar','balbettare'),('hostilitzar','molestare, attaccare'),
+('traficar','trafficare'),('embotellar','imbottigliare'),('salpar','salpare'),('proscriure','proscrivere, proibire'),('reforestar','rimboschire'),
+('inquirir','indagare, informarsi'),('deshidratar','disidratare'),('subvertir','sovvertire'),('confabular','confabular-se: complottare'),('raspar','raschiare'),
+('assossegar','calmare, acquietare'),('gandulejar','oziare, poltrire'),('intubar','intubare'),('naufragar','naufragare'),('daurar','dorare; rosolare'),
+('desbrossar','ripulire (dalle erbacce), sgombrare'),('miolar','miagolare'),('ronronejar','fare le fusa'),('esbufegar','sbuffare, ansimare'),('escatainar','fare coccodè'),
+('ulular','ululare'),('refilar','trillare, cinguettare'),('grallar','gracchiare'),('raucar','gracidare'),('mugir','muggire'),
+('bramular','muggire, mugghiare'),('belar','belare'),('renillar','nitrire'),('barritar','barrire'),('bramar','ragliare; bramire')]
