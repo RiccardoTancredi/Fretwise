@@ -1,12 +1,16 @@
 """Verb tables from English Wiktionary, for adding verbs to Conjugate and checking them.
 
-  python3 wikt.py fetch <list.py>          download the pages of every word in the list (cached)
+  python3 wikt.py data <list.py>           download the tables of every word in the list (cached), from kaikki.org, which
+                                           publishes Wiktionary's data already extracted, a small file for each word;
+                                           Catalan verbs not there: from the Catalan Wiktionary
+  python3 wikt.py fetch <list.py>          or Wiktionary's own pages: it allows only a few a minute, so for single words;
+                                           a page, where there is one, is used before the data
   python3 wikt.py gen <list.py> <lang>     new_<lang>.js: each verb with only what differs from its regular pattern
   python3 wikt.py check <lang> <ours.json> every simple form compared with Wiktionary's table
 
 A list file defines ES, FR, CA: [(infinitive, Italian meaning), ...] and optionally AUX_ETRE (French verbs on être).
 Pages are cached in $WIKT_CACHE (default $TMPDIR/wikt-cache)."""
-import html,json,os,re,subprocess,sys,time,urllib.parse,urllib.request,importlib.util
+import html,json,os,re,subprocess,sys,time,urllib.parse,urllib.request,urllib.error,importlib.util
 HERE=os.path.dirname(os.path.abspath(__file__))
 CACHE=os.environ.get('WIKT_CACHE',os.path.join(os.environ.get('TMPDIR','/tmp'),'wikt-cache')); os.makedirs(CACHE,exist_ok=True)
 TAG=r'<(?:[^>"\']|"[^"]*"|\'[^\']*\')*>'
@@ -37,6 +41,81 @@ def fetch(words):
                 time.sleep(3)
         time.sleep(1.5)
 
+data=lambda w,lang: os.path.join(CACHE,f'k_{lang}_{w}.jsonl')
+def fetch_data(pairs):
+    from concurrent.futures import ThreadPoolExecutor
+    def one(x):
+        w,lang=x; p=data(w,lang)
+        if os.path.exists(p): return
+        url='https://kaikki.org/dictionary/'+'/'.join(urllib.parse.quote(y) for y in (SEC[lang],'meaning',w[:1],w[:2],w+'.jsonl'))
+        for attempt in range(3):
+            try:
+                d=urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'verb-tables/1.0 (personal study script)'}),timeout=30).read()
+                open(p+'.part','wb').write(d); os.replace(p+'.part',p); return
+            except Exception as e:
+                if getattr(e,'code',0)==404: break
+                time.sleep(2)
+        if lang!='ca': print('NO DATA',lang,w)
+    with ThreadPoolExecutor(3) as ex: list(ex.map(one,pairs))
+    for w,lang in pairs:   # one at a time, waiting as long as the site asks
+        p=data(w,'cawikt')
+        if lang!='ca' or os.path.exists(p) or cells_data(w,'ca'): continue
+        q=urllib.parse.urlencode({'action':'parse','page':w,'prop':'text','format':'json','formatversion':2})
+        for attempt in range(4):
+            try:
+                d=urllib.request.urlopen(urllib.request.Request('https://ca.wiktionary.org/w/api.php?'+q,headers={'User-Agent':'verb-tables/1.0 (personal study script)'}),timeout=30).read()
+                if b'"text"' in d: open(p,'wb').write(d)
+                break
+            except urllib.error.HTTPError as e: time.sleep(int(e.headers.get('retry-after') or 5)+1)
+        if not os.path.exists(p): print('NO DATA ca',w)
+        time.sleep(1.5)
+
+def cells_cawikt(w):
+    """the same as cells, from the Catalan Wiktionary: the first row of each tense (the others are regional)"""
+    if not os.path.exists(data(w,'cawikt')): return None
+    t=json.load(open(data(w,'cawikt')))['parse']['text']; out={}; mood=None
+    K={('indicatiu','present'):'pres',('indicatiu','imperfet'):'impf',('indicatiu','passat simple'):'ps',('indicatiu','futur'):'fut',('indicatiu','condicional'):'cond',
+       ('subjuntiu','present'):'spres',('subjuntiu','imperfet'):'simp',('imperatiu','present'):'imp'}
+    for row in re.findall(r'<tr.*?</tr>',t,re.S):
+        r=[re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]+>',' ',c))).strip() for c in re.findall(r'<t[hd].*?</t[hd]>',row,re.S)]
+        if len(r)<2: continue
+        r[0]=r[0].lower()
+        if r[0] in ('indicatiu','subjuntiu','imperatiu'): mood=r[0]; continue
+        k=K.get((mood,r[0]))
+        if k and k not in out and len(r)>=7: out[k]=[[x.strip() for x in c.split(',') if x.strip() and x.strip() not in '—–-'] for c in r[1:7]]
+        if r[0]=='gerundi' and 'ger' not in out: out['ger']=[r[1]]
+        if r[0] in ('participi','participis') and 'part' not in out: out['part']=[r[1].split(',')[0].strip()]
+    return out if 'pres' in out else None
+
+def cells_data(w,lang):
+    """the same as cells, from kaikki.org's data"""
+    if not os.path.exists(data(w,lang)): return None
+    PER={'first-person':0,'second-person':1,'third-person':2}
+    for line in open(data(w,lang)):
+        d=json.loads(line); out={}
+        if d.get('pos')!='verb': continue
+        for f in d.get('forms',[]):
+            t=set(f.get('tags',[])); form=f['form']
+            if t&{'vos-form','negative','combined-form','multiword-construction','feminine','table-tags','inflection-template'} or form in '—–-': continue
+            if ' ' in form or lang=='es' and re.search('ndo(me|te|se|nos|os)$',form): continue   # the reflexive table
+            if 'gerund' in t or t=={'participle','present'}: out.setdefault('ger',[]).append(form); continue
+            if 'participle' in t:
+                if 'past' in t and 'plural' not in t and form not in out.setdefault('part',[]): out['part'].append(form)
+                continue
+            k=None
+            if 'imperative' in t: k='imp'
+            elif 'subjunctive' in t: k='spres' if 'present' in t else (('sise' if 'imperfect-se' in t else 'sira') if lang=='es' else 'simp') if 'imperfect' in t else None
+            elif 'conditional' in t: k='cond'
+            elif 'indicative' in t: k='fut' if 'future' in t else 'impf' if 'imperfect' in t else ('pret' if lang=='es' else 'ps') if t&{'preterite','historic'} else 'pres' if 'present' in t else None
+            if not k: continue
+            # some imperatives lack the number (singular) or the person (usted, vostè: said as "you", third-person form)
+            q=2 if 'second-person-semantically' in t else next((PER[x] for x in PER if x in t),None)
+            if q is None or (k!='imp' and not t&{'singular','plural'}): continue
+            c=out.setdefault(k,[[] for _ in range(6)])[q+(3 if 'plural' in t else 0)]
+            if form not in c: c.append(form)
+        if 'pres' in out: return out
+    return None
+
 def table(w,lang):
     s=open(page(w)).read(); i=s.find(f'id="{SEC[lang]}"')
     if i<0: return None
@@ -57,8 +136,8 @@ def alts(cell,lang):
 
 def cells(w,lang):
     """{tense: [6 cells' alternatives]}, ger, part: every form Wiktionary gives, in its order"""
-    rows=table(w,lang)
-    if not rows: return None
+    rows=table(w,lang) if os.path.exists(page(w)) else None
+    if not rows: return cells_data(w,lang) or (cells_cawikt(w) if lang=='ca' else None)
     out={}; sec=None
     for r in rows:
         if not r: continue
@@ -136,5 +215,6 @@ def check(lang,ours):
 if __name__=='__main__':
     cmd=sys.argv[1]
     if cmd=='fetch': lst=load_list(sys.argv[2]); fetch(sorted({w for n in ('ES','FR','CA') for w,_ in getattr(lst,n)}))
+    elif cmd=='data': lst=load_list(sys.argv[2]); fetch_data([(w,n.lower()) for n in ('ES','FR','CA') for w,_ in getattr(lst,n)])
     elif cmd=='gen': gen(load_list(sys.argv[2]),sys.argv[3])
     elif cmd=='check': check(sys.argv[2],json.load(open(sys.argv[3])))
