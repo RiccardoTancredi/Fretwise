@@ -9,7 +9,7 @@ const esc=s=>String(s);
 const V=new Function('esc',src.slice(a,b)+';return {VERBS,V_TENSES,vConj,vRegConj,vForm,vKind,vMark,vLevel,vVerb,vPersonsOf,vInfo};')(esc);
 
 test('every verb has every form of every tense',()=>{
-  assert.equal(V.VERBS.length,1500);
+  assert.equal(V.VERBS.length,1600);
   for(const v of V.VERBS) for(const t of V.V_TENSES) for(const p of V.vPersonsOf(t.id)){
     const f=V.vForm(v,t.id,p);
     assert.ok(f&&!/undefined|null/.test(f),`${v.inf} ${t.id} ${p}: ${f}`);
@@ -43,6 +43,14 @@ test('what is irregular is told apart from stem and spelling changes',()=>{
   assert.equal(m('querer')(['fut',0]).replace(/<mark[^>]*><\/mark>/,'|'),'quer|ré');
 });
 
+test('stars: a verb that only changes its spelling has one, whatever the number of forms',()=>{
+  const W=new Function('esc',src.slice(a,b)+';return {vUseLang,V_LANGS,vConj,vRegConj,vLevel,vKind};')(esc);
+  const lv=(l,list)=>{ W.vUseLang(l); return list.map(i=>W.vLevel(W.V_LANGS[l].verbs.find(v=>v.inf===i))); };
+  assert.deepEqual(lv('es',['hablar','buscar','armonizar','escribir','absolver','atenuar','tener']),[0,1,1,1,2,2,3]);
+  assert.deepEqual(lv('fr',['parler','charger','appeler','préférer','venir','absoudre']),[0,1,1,1,3,3]);
+  assert.deepEqual(lv('ca',['parlar','buscar','canviar','crear','reduir','menjar','començar','desmaiar','tenir']),[0,1,1,1,1,1,1,1,3]);
+});
+
 test('the building blocks of every form spell the form, and every form has a rule to read',()=>{
   const c=src.indexOf('/* ---------- progress ---------- */');
   const W=new Function('esc',src.slice(a,c)+';return {VERBS,V_TENSES,vForm,vFormTokens,vRules,vBuild,vPersonsOf};')(esc);
@@ -67,7 +75,7 @@ test('French and Catalan: every form exists, its building blocks spell it, and i
   const c=src.indexOf('/* ---------- progress ---------- */');
   const W=new Function('esc',src.slice(a,c)+';return {vUseLang,V_LANGS,vForm,vFormTokens,vRules,vBuild,vPersonsOf};')(esc);
   for(const lang of ['es','fr','ca']){
-    W.vUseLang(lang); const L=W.V_LANGS[lang]; assert.equal(L.verbs.length,1500,lang);
+    W.vUseLang(lang); const L=W.V_LANGS[lang]; assert.equal(L.verbs.length,1600,lang);
     for(const v of L.verbs) for(const t of L.tenses) for(const p of W.vPersonsOf(t.id)){
       const f=W.vForm(v,t.id,p); if(f==null){ assert.ok(['pouvoir','haver'].includes(v.inf)&&t.id==='imp',`${lang} ${v.inf} ${t.id} ${p} missing`); continue; }
       assert.ok(!/undefined|null/.test(f),`${lang} ${v.inf} ${t.id} ${p}: ${f}`);
