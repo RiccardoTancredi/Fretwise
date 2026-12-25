@@ -31,8 +31,11 @@ test('a save holds only the documents asked for, each with its own entries',()=>
   assert.equal(vDocOf('p','fr:être|pres|0'),vDocOf('tr','fr|être')); assert.equal(vDocOf('p','ser|fut|3'),vDocOf('tr','es|ser'));
   assert.ok(V_DOCS.every(m=>/^[A-Za-z0-9_-]+$/.test(m)));
 });
-test('the documents stay where they are: a verb must never move to another one',()=>{
-  assert.deepEqual(['ser|pres|0','hacer|pres|0','fr:être|pres|0','ca:ésser|pres|0'].map(k=>vDocOf('p',k)),['verbs3-es-3','verbs3-es-1','verbs3-fr-6','verbs3-ca-5']);
+test('the documents stay where they are: a verb only ever moves when its document splits in two',()=>{
+  // where each was with eight documents a language; Spanish has sixteen since 1200 verbs: 3 is now 3 or 3+8
+  const at=k=>{ const [,l,n]=/^verbs3-(..)-(\d+)$/.exec(vDocOf('p',k)); return l+n%8; };
+  assert.deepEqual(['ser|pres|0','hacer|pres|0','fr:être|pres|0','ca:ésser|pres|0'].map(at),['es3','es1','fr6','ca5']);
+  assert.equal(V_DOCS.length,33);
 });
 test('the copy before this one, all in one text, is still read',()=>{
   const {upd,...x}=progress(3000), z=JSON.stringify({...x,p:vPackMap(x.p),tr:vPackMap(x.tr)}); assert.deepEqual(vUnpack({v:2,upd,z},2),{...x,upd});
