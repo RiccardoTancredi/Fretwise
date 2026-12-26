@@ -572,9 +572,20 @@ button.wcard.wblind.hid .btn{grid-area:1/1;position:relative}
 .vgl{display:flex;justify-content:space-between;color:var(--muted);font-size:.9rem}
 .vcard{align-items:center;text-align:center;gap:10px}
 .vit{color:var(--muted);font-size:1.05rem}
-.trcard{min-height:150px;justify-content:center;position:relative}
-.trcard .trit{font-size:clamp(1.3rem,4.5vw,1.7rem);font-weight:600;line-height:1.3}
-.trcard.trans{min-height:120px;margin-top:10px;background:color-mix(in srgb,var(--accent) 6%,var(--surface-2))}
+.trcard{box-sizing:border-box;width:100%;height:158px;min-height:0;padding:14px 20px;justify-content:center;position:relative}
+.trcard .trit{font-size:clamp(1.3rem,4.5vw,1.7rem);font-weight:600;line-height:1.3;text-wrap:balance}
+.trcard .trit.long{font-size:1.15rem}
+.trcard .vinf.long{font-size:clamp(1.5rem,5.6vw,2.2rem)}
+.trcard.trans{margin-top:10px;background:color-mix(in srgb,var(--accent) 6%,var(--surface-2))}
+button.wcard.wblind.hid.trhid{box-sizing:border-box;height:158px;min-height:0}
+.trround{display:flex;flex-direction:column;gap:10px;scroll-margin-top:10px}
+.trtop{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px}
+.trround .treb,.trround .trq{margin:0}
+.trround .hint{min-height:1.5em}
+.trbar{height:8px}
+.trslides{user-select:none;-webkit-user-select:none;display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.trslides::-webkit-scrollbar{display:none}
+.trslide{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
 .trcard .trsay{position:absolute;top:8px;right:8px}
 .treb{font-family:var(--font-mono);font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:2px 0 10px}
 .trq{margin:-4px 0 10px}
@@ -10766,66 +10777,93 @@ function trStart(mode){
     let d=Math.random()<.5?'f2i':'i2f';
     VTR.phase='quiz'; VTR.qi=0; VTR.queue=ids.map(inf=>{ const last=trIsDue(inf)&&VB.tr[trKey(inf)].d; d=trFlip(d); return {inf,dir:last?trFlip(last):d}; }); trQ();
   }
-  renderConj(); scrollTo(0,0);
+  renderConj(); trAnchor();
 }
-function trGroup(){ VTR.group=VTR.ids.slice(VTR.g*TR_GROUP,(VTR.g+1)*TR_GROUP); VTR.phase='study'; VTR.i=0; trSayStudy(); }
-function trSayStudy(){ if(vSayOn()) vSay(VTR.group[VTR.i]); }
-// new words are asked both ways: all of them by meaning first, then all of them by verb
-function trCheck(){ VTR.phase='quiz'; VTR.queue=['f2i','i2f'].flatMap(dir=>shuffle(VTR.group.slice()).map(inf=>({inf,dir}))); VTR.qi=0; trQ(); renderConj(); }
+// a round starts with all of itself on the screen when it fits, and from there the page is never scrolled again until its end
+function trAnchor(){
+  const el=$('trRound'); if(!el) return; const r=el.getBoundingClientRect();
+  if(r.top<0||r.bottom>innerHeight) el.scrollIntoView({block:'start'});
+}
+function trGroup(){ VTR.group=VTR.ids.slice(VTR.g*TR_GROUP,(VTR.g+1)*TR_GROUP); VTR.phase='study'; VTR.i=0; VTR.said=-1; trTo=null; trSayStudy(); }
+function trSayStudy(){ if(VTR.said===VTR.i) return; VTR.said=VTR.i; if(vSayOn()) vSay(VTR.group[VTR.i]); }
+// the new words lie side by side and scroll like a strip: a swipe or the buttons, both end here. trTo: where a button is taking it
+let trTo=null, trSettle=0;
+const trStep=el=>el.children.length>1?el.children[1].offsetLeft-el.children[0].offsetLeft:el.clientWidth||1;
+function trAt(i){
+  VTR.i=i; const r=$('trRound'); if(!r) return; const last=i===VTR.group.length-1, n=r.querySelector('[data-trfwd]');
+  r.querySelector('.treb').textContent=trStudyTitle(); r.querySelectorAll('.pips i').forEach((x,k)=>{ x.className=k===i?'on':k<i?'past':''; });
+  r.querySelector('[data-tract="prev"]').disabled=!i; n.dataset.tract=last?'check':'next'; n.textContent=last?'Check them':'Next word';
+}
+function trGo(i){
+  if(!VTR||VTR.phase!=='study'||i<0||i>=VTR.group.length) return; const el=$('trSlides'); trAt(i); trSayStudy(); if(!el) return;
+  trTo=i; const x=i*trStep(el), still=matchMedia('(prefers-reduced-motion:reduce)').matches; el.scrollTo({left:x,behavior:still?'auto':'smooth'});
+  setTimeout(()=>{ if(trTo===i){ trTo=null; if(el.isConnected&&Math.abs(el.scrollLeft-x)>2) el.scrollLeft=x; } },700);
+}
+// a finger or a trackpad scrolls the strip by itself; a mouse drags it
+let trDragX=null;
+$('vjbody').addEventListener('pointerdown',e=>{ const on=!!e.target.closest('#trSlides'); trDragX=on&&e.pointerType==='mouse'&&!e.target.closest('button')?e.clientX:null; if(on) trTo=null; });
+document.addEventListener('pointerup',e=>{ const x=trDragX; trDragX=null; if(x!=null&&VTR&&Math.abs(e.clientX-x)>40) trGo(VTR.i+(e.clientX<x?1:-1)); });
+$('vjbody').addEventListener('scroll',e=>{
+  const el=e.target; if(el.id!=='trSlides'||!VTR||VTR.phase!=='study') return; const i=Math.max(0,Math.min(VTR.group.length-1,Math.round(el.scrollLeft/trStep(el))));
+  if(trTo!=null){ if(i===trTo&&Math.abs(el.scrollLeft-i*trStep(el))<2) trTo=null; return; }
+  if(i!==VTR.i) trAt(i);
+  clearTimeout(trSettle); trSettle=setTimeout(()=>{ if(VTR&&VTR.phase==='study'&&el.isConnected) trSayStudy(); },140);   // said once the card has stopped
+},true);
+const trStudyTitle=()=>`Learn · word ${VTR.g*TR_GROUP+VTR.i+1} of ${VTR.ids.length}`;
+// new words are asked once each, one way: the verb is shown, its meaning recalled. The first review asks the other way
+function trCheck(){ VTR.phase='quiz'; VTR.queue=shuffle(VTR.group.slice()).map(inf=>({inf,dir:'f2i'})); VTR.qi=0; trQ(); renderConj(); }
 function trQ(){ const x=VTR.queue[VTR.qi]; VTR.q={inf:x.inf,dir:x.dir,again:!!x.again,shown:false}; }
 function trReveal(){ const q=VTR&&VTR.q; if(!q||q.shown||VTR.phase!=='quiz') return; q.shown=true; if(vSayOn()) vSay(q.inf); renderConj(); }
 function trGrade(inf,ok){
   const k=trKey(inf,VTR.lang), had=VB.tr[k], now=Date.now(); let v;
   if(ok) v=vApply(had,true,now);
   else { v=Object.assign({b:0,n:0,ok:0},had||{}); v.n++; v.last=now; v.r=0; if(!had) v.f=now; v.b=0; v.due=startOfDay(now)+DAY; }
-  // d: the way it was last asked. After learning (asked both ways) neighbours get opposite ones, so reviews stay half and half
-  v.d=VTR.mode==='learn'?(VTR.ids.indexOf(inf)%2?'f2i':'i2f'):VTR.q.dir;
+  v.d=VTR.q.dir;   // the way it was last asked: the next review asks the other
   VB.tr[k]=v; V_DIRTY.add(vDocOf('tr',k)); vSave();
 }
 function trJudge(ok){
   const q=VTR&&VTR.q; if(!q||!q.shown) return;
-  // the first answer sets the word's review (a new word must be right both ways); in practice, only a word
+  // the first answer sets the word's review; in practice, only a word
   // that was due: its review is done, so Review doesn't ask it again. The others keep their dates
-  if(!q.again&&VTR.results[q.inf]!==false&&(!(q.inf in VTR.results)||!ok)){ VTR.results[q.inf]=ok; if(VTR.mode!=='practice'||trIsDue(q.inf,VTR.lang)) trGrade(q.inf,ok); }
+  if(!q.again){ VTR.results[q.inf]=ok; if(VTR.mode!=='practice'||trIsDue(q.inf,VTR.lang)) trGrade(q.inf,ok); }
   if(!ok) VTR.queue.push({inf:q.inf,dir:q.dir,again:true});   // forgotten: back at the end of the round, as often as it is forgotten
   VTR.qi++;
   if(VTR.qi<VTR.queue.length) trQ();
   else if(VTR.mode==='learn'&&(VTR.g+1)*TR_GROUP<VTR.ids.length){ VTR.g++; trGroup(); }
   else VTR.phase='done';
-  renderConj(); scrollTo(0,0);
+  renderConj(); if(VTR.phase==='done') scrollTo(0,0);
 }
 function trCardHtml(inf,side){
   const v=trVerb(inf); if(!v) return '';
-  return side==='f'?`<div class="vinf">${esc(v.inf)}</div>${vCanSay()?`<button type="button" class="btn quiet sm trsay" data-vbsay="${esc(v.inf)}" aria-label="Say it">${V_ICON.say||'🔊'}</button>`:''}`
-    :`<div class="trit">${esc(v.it)}</div>`;
+  return side==='f'?`<div class="vinf${v.inf.length>11?' long':''}">${esc(v.inf)}</div>${vCanSay()?`<button type="button" class="btn quiet sm trsay" data-vbsay="${esc(v.inf)}" aria-label="Say it">${V_ICON.say||'🔊'}</button>`:''}`
+    :`<div class="trit${v.it.length>44?' long':''}">${esc(v.it)}</div>`;
 }
 // the next day with reviews after today: "5 tomorrow", "3 in 4 days"
 function trNext(){
   const t0=startOfDay(Date.now()), n={}; trStarted().forEach(x=>{ const d=Math.round((startOfDay(VB.tr[trKey(x)].due)-t0)/DAY); if(d>0) n[d]=(n[d]||0)+1; });
   const d=Math.min(...Object.keys(n).map(Number)); return isFinite(d)?`${n[d]} ${d===1?'tomorrow':`in ${d} days`}`:'';
 }
+// every step of a round, learning or recalling: title and Stop, one line, two cards, progress, two buttons, one line
+const trRoundHtml=(title,line,cards,prog,btns,foot)=>`<section class="trround" id="trRound"><div class="trtop"><div class="treb">${title}</div><button type="button" class="btn quiet sm" data-tract="quit">Stop</button></div><div class="hint trq">${line}</div>${cards}${prog}<div class="actions wjudge">${btns}</div><div class="hint">${foot}</div></section>`;
 function trHtml(){
   let h=vTabsHtml(); const lname=V_L.en;
   const live=VTR&&VTR.lang===VL&&VTR.phase!=='done'?VTR:null;
   if(live&&live.phase==='study'){
-    const inf=live.group[live.i], v=trVerb(inf), last=live.i===live.group.length-1;
-    h+=`<div class="treb">Learn · word ${live.g*TR_GROUP+live.i+1} of ${live.ids.length}</div>`;
-    h+=`<div class="wcard vcard trcard">${trCardHtml(inf,'f')}<div class="trit">${esc(v.it)}</div></div>`;
-    h+=`<div class="pips">${live.group.map((x,k)=>`<i class="${k===live.i?'on':k<live.i?'past':''}"></i>`).join('')}</div>`;
-    h+=`<div class="actions"><button type="button" class="btn quiet" data-tract="quit">Stop</button><span class="spacer"></span><button type="button" class="btn" data-tract="prev" ${live.i?'':'disabled'}>Previous</button>`
-      +(last?`<button type="button" class="btn primary" data-tract="check">Check them</button>`:`<button type="button" class="btn primary" data-tract="next">Next word</button>`)+`</div>`;
-    return h+`<div class="hint">Read each verb with its meaning; after these ${live.group.length}, you recall them without options, first the meaning, then the verb.</div>`;
+    const last=live.i===live.group.length-1;
+    return h+trRoundHtml(trStudyTitle(),'Read each verb with its meaning',
+      `<div class="trslides" id="trSlides" role="group" aria-label="New words">${live.group.map((x,k)=>`<div class="trslide" role="group" aria-label="Word ${k+1} of ${live.group.length}"><div class="wcard vcard trcard">${trCardHtml(x,'f')}</div><div class="wcard vcard trcard trans">${trCardHtml(x,'i')}</div></div>`).join('')}</div>`,
+      `<div class="pips">${live.group.map((x,k)=>`<i class="${k===live.i?'on':k<live.i?'past':''}"></i>`).join('')}</div>`,
+      `<button type="button" class="btn" data-tract="prev" ${live.i?'':'disabled'}>Previous</button><button type="button" class="btn primary" data-trfwd data-tract="${last?'check':'next'}">${last?'Check them':'Next word'}</button>`,
+      live.group.length>1?'Swipe the cards, or use the buttons':'');
   }
   if(live&&live.phase==='quiz'){
-    const q=live.q, total=live.queue.length, ask=q.dir==='f2i'?'f':'i';
-    h+=`<div class="treb">${{learn:'Check',review:'Review',practice:'Practice'}[live.mode]} · ${Math.min(live.qi+1,total)} of ${total}</div>`;
-    h+=`<div class="hint trq">${q.dir==='f2i'?'What does it mean? Think of it, then check':`Which verb is it in ${esc(lname)}? Think of it, then check`}</div>`;
-    h+=`<div class="wcard vcard trcard">${trCardHtml(q.inf,ask)}</div>`;
-    h+=q.shown?`<div class="wcard vcard trcard trans">${trCardHtml(q.inf,ask==='f'?'i':'f')}</div>`
-      :`<button type="button" class="wcard wblind hid" data-tract="reveal" aria-label="Show the answer"><span class="wblur" aria-hidden="true"></span><span class="btn primary">Show</span></button>`;
-    h+=q.shown?`<div class="actions wjudge"><button type="button" class="btn" data-tract="forgot" title="Key 1">Forgot</button><button type="button" class="btn primary" data-tract="remembered" title="Key 2">Remembered</button></div>`
-      :`<div class="actions"><button type="button" class="btn quiet" data-tract="quit">Stop</button><span class="spacer"></span><span class="hint">Space shows the answer</span></div>`;
-    return h;
+    const q=live.q, total=live.queue.length, ask=q.dir==='f2i'?'f':'i', off=q.shown?'':'disabled';
+    return h+trRoundHtml(`${{learn:'Check',review:'Review',practice:'Practice'}[live.mode]} · ${Math.min(live.qi+1,total)} of ${total}`,q.dir==='f2i'?'What does it mean?':`Which verb is it in ${esc(lname)}?`,
+      `<div><div class="wcard vcard trcard">${trCardHtml(q.inf,ask)}</div>`+(q.shown?`<div class="wcard vcard trcard trans">${trCardHtml(q.inf,ask==='f'?'i':'f')}</div>`
+        :`<button type="button" class="wcard wblind hid trhid" data-tract="reveal" aria-label="Show the answer" title="Space"><span class="wblur" aria-hidden="true"></span><span class="btn primary">Show</span></button>`)+`</div>`,
+      `<div class="vbar trbar"><i style="width:${Math.round(live.qi/total*100)}%"></i></div>`,
+      `<button type="button" class="btn" data-tract="forgot" title="Key 1" ${off}>Forgot</button><button type="button" class="btn primary" data-tract="remembered" title="Key 2" ${off}>Remembered</button>`,
+      'Forgotten words come back at the end');
   }
   const done=VTR&&VTR.lang===VL&&VTR.phase==='done'?VTR:null;
   if(done){
@@ -10842,7 +10880,7 @@ function trHtml(){
     <div class="pcard done"><div class="pct"><b>Known</b><span>${known} known of ${seen} started</span></div></div>
   </div>`;
   h+=`<div class="field trfield"><span class="fl">New words a day in ${esc(lname)}</span><div class="chips">${TR_NEW_OPTS.map(n=>`<button type="button" class="chip" data-trnew="${n}" aria-pressed="${trNewDay()===n}">${n}</button>`).join('')}</div></div>`;
-  h+=`<div class="hint">The verbs of ${esc(lname)} with their Italian meaning, the most common first. New ones come five at a time: read them, then recall each one both ways without options, tap to check and say whether you remembered it. Reviews come back after 1, 3, 7, 30 and 90 days; Practise asks up to ${TR_PRACTICE} at random, any time: a word that was due counts as reviewed, the others keep their dates. This tab doesn’t count for Train’s daily goal.</div>`;
+  h+=`<div class="hint">The verbs of ${esc(lname)} with their Italian meaning, the most common first. New ones come five at a time: swipe through them, then recall what each one means, without options: tap to check and say whether you remembered it. Reviews ask a word the other way from its last time. Reviews come back after 1, 3, 7, 30 and 90 days; Practise asks up to ${TR_PRACTICE} at random, any time: a word that was due counts as reviewed, the others keep their dates. This tab doesn’t count for Train’s daily goal.</div>`;
   return h;
 }
 function trClick(e){
@@ -10852,8 +10890,8 @@ function trClick(e){
   if(a==='learn'||a==='review'||a==='practice') trStart(a);
   else if(!VTR) return true;
   else if(a==='quit'){ VTR=null; renderConj(); }
-  else if(a==='next'&&VTR.i<VTR.group.length-1){ VTR.i++; trSayStudy(); renderConj(); }
-  else if(a==='prev'&&VTR.i>0){ VTR.i--; renderConj(); }
+  else if(a==='next') trGo(VTR.i+1);
+  else if(a==='prev') trGo(VTR.i-1);
   else if(a==='check') trCheck();
   else if(a==='reveal') trReveal();
   else if(a==='remembered'||a==='forgot') trJudge(a==='remembered');
@@ -10864,7 +10902,8 @@ document.addEventListener('keydown',e=>{
   const tg=e.target&&e.target.tagName; if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT') return;
   if(VTR.phase==='quiz'&&!VTR.q.shown&&(e.key===' '||e.key==='Enter')){ e.preventDefault(); trReveal(); }
   else if(VTR.phase==='quiz'&&VTR.q.shown&&(e.key==='1'||e.key==='2')){ e.preventDefault(); trJudge(e.key==='2'); }
-  else if(VTR.phase==='study'&&(e.key==='ArrowRight'||e.key===' ')){ e.preventDefault(); if(VTR.i<VTR.group.length-1){ VTR.i++; trSayStudy(); renderConj(); } else trCheck(); }
+  else if(VTR.phase==='study'&&(e.key==='ArrowRight'||e.key===' ')){ e.preventDefault(); if(VTR.i<VTR.group.length-1) trGo(VTR.i+1); else trCheck(); }
+  else if(VTR.phase==='study'&&e.key==='ArrowLeft'){ e.preventDefault(); trGo(VTR.i-1); }
 });
 // a verb's difficulty (0 to 3 stars), worked out once per language
 const V_LVC={}; const vLv=v=>{ const k=VL+'|'+v.inf; return k in V_LVC?V_LVC[k]:(V_LVC[k]=vLevel(v)); };
@@ -11449,6 +11488,7 @@ function verbsHtml(){
 }
 function verbsAfterRender(){
   if(VBV.tab==='train'){ const c=document.querySelector('[data-vbtap]'); if(c) c.focus({preventScroll:true}); }
+  { const el=$('trSlides'); if(el&&VTR&&VTR.i) el.scrollLeft=VTR.i*trStep(el); }   // redrawn halfway: back on the same word
   document.querySelectorAll('#vjbody [data-mixed]').forEach(x=>{ x.indeterminate=true; });
   if(VBV.tab==='verb'&&VBV.scroll){ const s=$('vsec-'+VBV.scroll); VBV.scroll=null; if(s) s.scrollIntoView({block:'start'}); }
 }
