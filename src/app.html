@@ -536,6 +536,10 @@ button.wcard.wblind.hid .btn{grid-area:1/1;position:relative}
 .pframe{position:relative;background:var(--surface-2);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;align-items:center;justify-content:center;min-height:min(44vh,420px)}
 @media (max-width:560px){.pframe{min-height:34vh;padding:8px}}
 .pframe img{display:block;max-width:100%;max-height:min(54vh,500px);width:auto;height:auto;border-radius:4px;box-shadow:0 6px 22px rgba(0,0,0,.28);background:#d9d2c3}
+/* in a round every picture gets the same room, so the answers are always in the same place */
+.pframe.round{height:min(50vh,470px);min-height:0;box-sizing:border-box}
+.pframe.round img{max-height:calc(min(50vh,470px) - 26px)}
+@media (max-width:560px){.pframe.round{height:46vh}.pframe.round img{max-height:calc(46vh - 18px)}}
 .pframe .ploading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.9rem}
 .pframe img.wait{opacity:0}
 .pframe img[data-big]{cursor:zoom-in}
@@ -755,13 +759,21 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .conjart .vflag{width:26px;height:17px}
 /* Read music */
 .rstaff{display:block;width:100%;height:auto;color:var(--ink)}
-.rcard .rstaff{max-width:620px;margin:0 auto}
-/* the answer makes a card taller: what goes on to the next one stays on the screen, at its foot, so nothing has to be scrolled */
+.rcard .rstaff{max-width:620px;max-height:clamp(120px,25vh,250px);margin:0 auto}
+/* after an answer: the answers that don't matter any more make room for what comes out, and what goes on to the next
+   question sits in a strip of its own at the foot of the screen (or of the card, when it all fits) */
+.nextbar{position:sticky;bottom:0;z-index:2;background:var(--surface);padding:10px 0 calc(10px + env(safe-area-inset-bottom));margin-bottom:-10px;box-shadow:0 -10px 10px -4px var(--surface)}
+.nextbar .btn{min-height:50px}.nextbar .btn.primary{min-width:140px}
 .rcard{scroll-margin-top:10px}
-.rcard [data-rmact="next"],.rcard .vjudge,.rplay:has(>[data-rmivq="next"]){position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2}
-.rcard [data-rmact="next"],[data-rmivq="next"]{min-width:min(220px,60%);min-height:50px;box-shadow:0 0 0 6px var(--surface-2),0 6px 18px rgb(0 0 0/.22)}
-.rcard .vjudge{bottom:0;background:var(--surface-2)}
+.rcard .nextbar{align-self:stretch;display:flex;justify-content:center;margin:0 -22px -18px;padding:8px 22px calc(16px + env(safe-area-inset-bottom));background:var(--surface-2);box-shadow:0 -10px 10px -4px var(--surface-2);border-radius:0 0 16px 16px}
+.rcard .nextbar .btn{width:100%;max-width:360px}
+.rcard .vjudge{position:sticky;bottom:0;z-index:2;background:var(--surface-2)}
 .rcard.vtap{overflow:clip}
+.opts.done li:has(.dim),.popts.done li:has(.dim),.rcard:has(.nextbar) .ropt:not(.good):not(.bad){display:none}
+.rcard:has(.nextbar) .ropts{display:flex;justify-content:center}
+.rcard:has(.nextbar):has(.rbad) .ropts{display:none} /* Yours and Right, to play, already name both */
+.rcard:has(.nextbar) .ropts .ropt{flex:0 1 160px}
+@media (max-width:560px){.nextbar .feedback{flex:1 1 100%}.nextbar .btn.primary{flex:1}.nextbar .spacer{display:none}}
 .rset{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .rletters{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;width:100%;max-width:480px}
 .rlet{min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-family:var(--font-display);font-weight:800;font-size:1.3rem;cursor:pointer;padding:0}
@@ -12901,7 +12913,7 @@ function rhPlay(which,pat){
 function rhTempo(d){ RM.set.bpm=Math.max(40,Math.min(200,rhBpm()+d)); RM.set.t=Date.now(); rmSave(); renderRead(); }
 function rhCardHtml(c){
   const set=RM_SET[c.set], r=RT.rh||(RT.rh={state:'ready'}), p=RT.pat, done=r.state==='done', j=r.j;
-  if(!p) return `<div class="wcard vcard rcard"><div class="hint">This rhythm couldn’t be built.</div><button type="button" class="btn primary" data-rmact="next">Next</button></div>`;
+  if(!p) return `<div class="wcard vcard rcard"><div class="hint">This rhythm couldn’t be built.</div><div class="nextbar"><button type="button" class="btn primary" data-rmact="next">Next</button></div></div>`;
   let h=`<div class="wcard vcard rcard rhcard"><div class="rset">${esc(set.name)}</div>`;
   h+=`<div class="rhmeta"><span class="mono">${esc(p.m.label)}</span><span class="rhtempo"><button type="button" class="btn sm" data-rhtempo="-4" ${r.state==='count'||r.state==='tap'?'disabled':''} aria-label="Slower">−</button><span class="mono">${p.m.compound?'♩.':'♩'} = ${rhBpm()}</span><button type="button" class="btn sm" data-rhtempo="4" ${r.state==='count'||r.state==='tap'?'disabled':''} aria-label="Faster">+</button></span></div>`;
   h+=rhStaffHtml(p,done?j.st:null);
@@ -12909,7 +12921,7 @@ function rhCardHtml(c){
     h+=`<div class="rsym ${j.correct?'good':'bad'}">${esc(j.summary)}</div><div class="rdet">${esc(c.title)}${j.spread!=null?` · timing ±${Math.round(j.spread)} ms`:''}${Math.abs(j.off)>=20?` · a steady delay of ${Math.round(Math.abs(j.off))} ms was allowed for`:''}</div>`;
     h+=`<div class="rplay"><button type="button" class="btn rgood" data-rhplay="right">▶ Right rhythm</button><button type="button" class="btn${j.correct?'':' rbad'}" data-rhplay="yours">▶ Your taps</button><button type="button" class="btn" data-rhact="again">Tap it again</button></div>`;
     if(r.again) h+=`<div class="hint">Taps after the first are practice: only the first answer counts for its reviews.</div>`;
-    h+=`<button type="button" class="btn primary" data-rmact="next">Next</button>`;
+    h+=`<div class="nextbar"><button type="button" class="btn primary" data-rmact="next">Next</button></div>`;
   }else h+=`<div class="rhstat" id="rhstat" aria-live="polite">${r.state==='ready'?'Read it, then start: one bar of count-in, then tap each note where it begins. Timing starts from your first tap':r.state==='count'?'Count-in':r.taps.length?'Tap the rhythm':'Tap the first note when you’re ready'}</div>`
     +`<button type="button" class="rhpad${r.state==='ready'?' ready':''}" data-rhpad>${r.state==='ready'?'Start':'Tap'}</button>`
     +(r.state==='ready'?'':`<button type="button" class="btn sm rhover" data-rhact="over">Start over</button>`);
@@ -12942,10 +12954,10 @@ function rmScaleCardHtml(c,shown){
     const ok=shown&&rmFormRight(c,RT.fsel);
     h+=`<div class="rqq"><span>${esc(nm)}: which degrees? Mark each one as a degree of the major scale, flat or sharp where it differs.${rsTwice(x)?' One degree is there twice, in two forms.':''}</span></div>`+rmFormGrid(c,RT.fsel,shown);
     if(!shown) h+=`<button type="button" class="btn primary" data-rmact="fcheck">Check</button>`;
-    else h+=`<div class="rwhy ${ok?'ok':'no'}"><b>${ok?'Right.':'Not quite.'}</b> ${esc(nm)} is ${esc(x.deg.join(' '))}. ${esc(FORM_NOTE[c.scale]||'')}</div><button type="button" class="btn primary" data-rmact="next">Next</button>`;
+    else h+=`<div class="rwhy ${ok?'ok':'no'}"><b>${ok?'Right.':'Not quite.'}</b> ${esc(nm)} is ${esc(x.deg.join(' '))}. ${esc(FORM_NOTE[c.scale]||'')}</div><div class="nextbar"><button type="button" class="btn primary" data-rmact="next">Next</button></div>`;
   }else{
     const q=RT.sq; h+=rmQuizHtml({k:c.k,q:q.q,opts:q.opts,ans:q.ans},q.opts.map((_,i)=>i),shown?RT.pick:null);
-    if(shown) h+=rmWhyHtml({opts:q.opts,ans:q.ans,why:q.why+' '+(FORM_NOTE[c.scale]||'')},RT.pick)+`<button type="button" class="btn primary" data-rmact="next">Next</button>`;
+    if(shown) h+=rmWhyHtml({opts:q.opts,ans:q.ans,why:q.why+' '+(FORM_NOTE[c.scale]||'')},RT.pick)+`<div class="nextbar"><button type="button" class="btn primary" data-rmact="next">Next</button></div>`;
   }
   return h+`</div>`;
 }
@@ -12980,7 +12992,7 @@ function rmTrainHtml(){
       +`<div class="rletters" role="group" aria-label="Note names">${'CDEFGAB'.split('').map(L=>{ const cls=shown?(L===c.answer?' good':L===RT.pick?' bad':''):'';
         return `<button type="button" class="rlet${cls}" data-rmlet="${L}" ${shown?'disabled':''}>${L}</button>`; }).join('')}</div>`
       +(wrong?`<div class="rplay"><button type="button" class="btn rbad" data-rmplay="guess">▶ Yours: ${esc(rmSci(RT.guess))}</button><button type="button" class="btn rgood" data-rmplay="short">▶ Right: ${esc(c.name)}</button></div>`:rmPlayHtml(c))
-      +(shown?`<button type="button" class="btn primary" data-rmact="next">Next</button>`:'')+`</div>`;
+      +(shown?`<div class="nextbar"><button type="button" class="btn primary" data-rmact="next">Next</button></div>`:'')+`</div>`;
   }else if(c.kind==='ear'){
     const ex=RT.ex, wrong=shown&&RT.pick!==c.ans;
     h+=`<div class="wcard vcard rcard"><div class="rset">${esc(set.name)}</div>`
@@ -12988,12 +13000,12 @@ function rmTrainHtml(){
       +rmPlayHtml(c,ex)
       +(wrong?`<div class="rplay"><button type="button" class="btn rbad" data-rmplay="yours">▶ Yours: ${esc(rmOptName(set,RT.pick,c.q))}</button><button type="button" class="btn rgood" data-rmplay="right">▶ Right: ${esc(c.title)}</button></div>`:'')
       +`<div class="ropts${set.how==='prog'||set.how==='scale'?' two':set.opts.length>6?' many':''}" role="group" aria-label="Answers">${set.opts.map(o=>rmOptHtml(set,o,shown?(o===c.ans?' good':o===RT.pick?' bad':''):'',shown)).join('')}</div>`
-      +(shown?`<button type="button" class="btn primary" data-rmact="next">Next</button>`:'')+`</div>`;
+      +(shown?`<div class="nextbar"><button type="button" class="btn primary" data-rmact="next">Next</button></div>`:'')+`</div>`;
     if(wrong&&['up','down','together'].includes(set.how)) h+=rmSongNoteHtml(c.ans,RT.pick,set.how==='down'?'down':'up');
   }else if(c.kind==='theory'||c.kind==='key'){
     const L=RM_LESSON[c.lesson];
     h+=`<div class="wcard vcard rcard rtcard"><div class="rset">${RM_ICON.book} ${c.kind==='key'?esc(set.name):'Theory · lesson '+L.n}</div>`+rmQuizHtml(c,RT.order,shown?RT.pick:null)
-      +(shown?rmWhyHtml(c,RT.pick)+(L?`<div class="rplay"><button type="button" class="btn quiet sm" data-rmlesson="${L.id}">Read the lesson: ${esc(L.title)}</button></div>`:'')+`<button type="button" class="btn primary" data-rmact="next">Next</button>`:'')+`</div>`;
+      +(shown?rmWhyHtml(c,RT.pick)+(L?`<div class="rplay"><button type="button" class="btn quiet sm" data-rmlesson="${L.id}">Read the lesson: ${esc(L.title)}</button></div>`:'')+`<div class="nextbar"><button type="button" class="btn primary" data-rmact="next">Next</button></div>`:'')+`</div>`;
   }else{
     h+=`<div class="wcard vcard vtap rcard" role="button" tabindex="0" data-rmtap aria-label="${shown?'Next card':'Show the answer'}"><div class="rset">${esc(set.name)}</div>${rmStaff(c)}`
       +(shown?rmAnswerHtml(c):`<div class="hint">Name the chord and its inversion, then tap to see it</div>`)+rmPlayHtml(c)
@@ -13333,11 +13345,17 @@ function rmStatsHtml(){
     return `<div class="totals"><b>${label}</b>: ${items.length} cards in training · ${seen} practised · ${mastered} mastered · ${rmDueCount(mode)} due now</div>`; };
   return `<h2>Your cards</h2>${line('read','Reading')}${line('ear','Ear training')}<div class="hint" style="margin-top:6px">${readDoc?'Progress saved to your account':'Progress saved in this browser'}. The reading cards come from your Anki decks, drawn and played here.</div>`;
 }
-// after an answer: up to the card's top when that has gone off the screen, or down just enough to read a why hidden behind Next. Otherwise the page stays put
-function rmInView(){
-  const c=document.querySelector('#rmbody .rcard'); if(!c) return;
-  const top=c.getBoundingClientRect().top-10, why=c.querySelector('.rwhy'), n=c.querySelector('[data-rmact="next"]');
-  const under=why&&n?why.getBoundingClientRect().bottom+8-(Math.min(n.getBoundingClientRect().top,innerHeight-62)):0;
+// After an answer. was: how tall the question was; the answered one is never shorter, so the buttons under it stay where
+// they were. Then, once: up to the question's top when that has gone off the screen, or down just enough to read what
+// came out when the strip with Next hides it. Otherwise the page stays put
+const shownGap=new WeakMap();
+function keepInView(key,box,was){
+  const bar=box&&box.querySelector('.nextbar,.vjudge'); if(!key||!bar) return; const first=!shownGap.has(key);
+  if(first) shownGap.set(key,Math.max(0,was-box.offsetHeight));
+  const gap=shownGap.get(key); if(gap) bar.style.marginTop=gap+(parseFloat(getComputedStyle(bar).marginTop)||0)+'px';
+  if(!first) return;
+  const top=box.getBoundingClientRect().top-10; let o=bar.previousElementSibling; while(o&&!o.offsetHeight) o=o.previousElementSibling;
+  const under=o?o.getBoundingClientRect().bottom+8-Math.min(bar.getBoundingClientRect().top,innerHeight-bar.offsetHeight):0;
   if(top<-10) scrollBy(0,top); else if(under>0) scrollBy(0,Math.min(under,Math.max(0,top)));
 }
 function renderRead(){
@@ -13353,9 +13371,12 @@ function renderRead(){
   else if(RMV&&RMV.tab==='sets'){ $('rmprompt').textContent='Cards'; h=rmSetsHtml(); }
   else if(RMV&&RMV.tab==='hist'){ $('rmprompt').textContent='History'; h=rmHistHtml(); }
   else{ $('rmprompt').innerHTML=RM_ICON.note+' Read music'; if(!RT||rmItems().indexOf(RT.k)<0&&RT.phase!=='shown') rmNew(); h=rmTrainHtml(); }
-  $('rmbody').innerHTML=h; $('rmsettings').innerHTML=rmSettingsHtml(); $('rmstats').innerHTML=rmStatsHtml();
+  const card=document.querySelector('#rmbody .rcard'), was=card?card.offsetHeight:0, y=scrollY, body=$('rmbody');
+  body.style.minHeight=''; body.innerHTML=h; $('rmsettings').innerHTML=rmSettingsHtml(); $('rmstats').innerHTML=rmStatsHtml();
   if(!RMV){ const c=document.querySelector('[data-rmtap]'); if(c) c.focus({preventScroll:true}); }
-  if(!RMV&&RT&&RT.phase==='shown'&&!RT.inView){ RT.inView=true; rmInView(); }
+  // the next question is shorter: at the end of the page that would pull the page down under it, so the room is kept
+  if(!RMV&&card&&scrollY<y){ body.style.minHeight=y+innerHeight-scrollY-body.getBoundingClientRect().top+'px'; scrollTo(0,y); }
+  if(!RMV&&RT&&RT.phase==='shown') keepInView(RT,document.querySelector('#rmbody .rcard'),was);
   // an ear card plays as soon as it shows
   if(!RMV&&RT&&RT.fresh&&RT.phase==='ask'&&!(RM_CELEBRATE||rmToday()>=rmGoal()&&RM_CONT!==romeDay())){ RT.fresh=false; const ex=RT.ex; setTimeout(()=>{ if(view==='read'&&!RMV&&RT&&RT.ex===ex) rmEarPlay(ex); },300); }
 }
@@ -13542,8 +13563,8 @@ function renderWords(){
     h+=`<article class="wcard q">${q.pick?wStar(lg,q.id):''}${q.dir==='w2d'?`<div class="ww">${esc(r.w)}</div>`:`<div class="wd big">${rich(r.d)}</div>`}</article>`;
     h+=q.shown?`<article class="wcard q wblind">${ans}${r.e?`<div class="we">${rich(r.e)}</div>`:''}</article>`
       :`<button type="button" class="wcard wblind hid" data-wact="reveal" aria-label="Show the answer"><span class="wblur" aria-hidden="true"></span><span class="btn primary">Show</span></button>`;
-    if(q.pick) h+=`<div class="actions"><span class="feedback ${q.pick===q.id?'good':'bad'}">${q.pick===q.id?'Remembered: it moves on to the next review.':'It comes back tomorrow with five options, and again at the end of this round.'}</span><span class="spacer"></span><button type="button" class="btn primary" data-wact="nextq">${WSN.qi+1>=WSN.queue.length?'Finish':'Next'}</button></div>`;
-    else if(q.shown) h+=`<div class="actions wjudge"><button type="button" class="btn" data-wact="forgot" title="Key 1">Forgot</button><button type="button" class="btn primary" data-wact="remembered" title="Key 2">Remembered</button></div>`;
+    if(q.pick) h+=`<div class="actions nextbar"><span class="feedback ${q.pick===q.id?'good':'bad'}">${q.pick===q.id?'Remembered: it moves on to the next review.':'It comes back tomorrow with five options, and again at the end of this round.'}</span><span class="spacer"></span><button type="button" class="btn primary" data-wact="nextq">${WSN.qi+1>=WSN.queue.length?'Finish':'Next'}</button></div>`;
+    else if(q.shown) h+=`<div class="actions wjudge nextbar"><button type="button" class="btn" data-wact="forgot" title="Key 1">Forgot</button><button type="button" class="btn primary" data-wact="remembered" title="Key 2">Remembered</button></div>`;
     else h+=`<div class="actions"><button type="button" class="btn quiet" data-wact="quit">Stop</button><span class="spacer"></span><span class="hint">Space shows the answer</span></div>`;
   }else if(WSN.phase==='quiz'){
     const q=WSN.q, r=map.get(q.id), total=WSN.queue.length;
@@ -13551,13 +13572,15 @@ function renderWords(){
     eb.textContent=`${label} · ${WSN.mix?'mixed dictionaries':L.name} · ${Math.min(WSN.qi+1,total)} of ${total}`;
     pr.textContent=q.dir==='w2d'?'What does this word mean?':'Which word has this meaning?';
     sc.textContent='';
-    h+=`<article class="wcard q">${q.pick?wStar(sesLang(WSN,q.id),q.id):''}${WSN.mix?`<div class="wsrc">${LANGS.find(l=>l.id===sesLang(WSN,q.id)).name}</div>`:''}${q.dir==='w2d'?`<div class="ww">${esc(r.w)}</div>`:`<div class="wd big">${rich(r.d)}</div>`}${q.pick&&r.e?`<div class="we">${rich(r.e)}</div>`:''}</article>`;
-    h+=`<ol class="opts">${q.opts.map((id,k)=>{ const o=map.get(id); let c='opt'; if(q.pick){ if(id===q.id) c+=' ok'; else if(id===q.pick) c+=' bad'; else c+=' dim'; }
+    h+=`<article class="wcard q">${q.pick?wStar(sesLang(WSN,q.id),q.id):''}${WSN.mix?`<div class="wsrc">${LANGS.find(l=>l.id===sesLang(WSN,q.id)).name}</div>`:''}${q.dir==='w2d'?`<div class="ww">${esc(r.w)}</div>`:`<div class="wd big">${rich(r.d)}</div>`}</article>`;
+    h+=`<ol class="opts${q.pick?' done':''}">${q.opts.map((id,k)=>{ const o=map.get(id); let c='opt'; if(q.pick){ if(id===q.id) c+=' ok'; else if(id===q.pick) c+=' bad'; else c+=' dim'; }
       return `<li><button type="button" class="${c}" data-opt="${id}" ${q.pick?'disabled':''}><kbd>${k+1}</kbd><span>${q.dir==='w2d'?esc(plain(o.d)):esc(o.w)}</span></button></li>`; }).join('')}</ol>`;
-    if(q.pick) h+=`<div class="actions"><span class="feedback ${q.pick===q.id?'good':'bad'}">${q.pick===q.id?'Correct.':`Not quite: it’s “${esc(q.dir==='w2d'?plain(r.d):r.w)}”.`}</span><span class="spacer"></span><button type="button" class="btn primary" data-wact="nextq">${WSN.qi+1>=WSN.queue.length?'Finish':'Next'}</button></div>`;
+    if(q.pick&&r.e) h+=`<div class="we">${rich(r.e)}</div>`;
+    if(q.pick) h+=`<div class="actions nextbar"><span class="feedback ${q.pick===q.id?'good':'bad'}">${q.pick===q.id?'Correct.':`Not quite: it’s “${esc(q.dir==='w2d'?plain(r.d):r.w)}”.`}</span><span class="spacer"></span><button type="button" class="btn primary" data-wact="nextq">${WSN.qi+1>=WSN.queue.length?'Finish':'Next'}</button></div>`;
     else h+=`<div class="actions"><button type="button" class="btn quiet" data-wact="quit">Stop</button><span class="spacer"></span><span class="hint">Keys 1–5 choose an answer</span></div>`;
   }
-  el.innerHTML=h;
+  const was=el.offsetHeight; el.innerHTML=h;
+  if(!WV&&WSN&&WSN.phase==='quiz'&&(WSN.q.pick||WSN.q.shown)) keepInView(WSN.q,el,was);
   wStoreSession();
   renderWordsSide();
 }
@@ -14135,6 +14158,8 @@ function startPeriod(f){
   PG=null; const items=pickRound(pool,Math.min(goalFor('paintings'),pool.length));
   PSN={phase:'ask',mode:'period',focus:{p:f.p,s:f.s||''},day:romeDay(),i:0,right:0,items:items.map(x=>({x,kind:'artist',opts:paintOptions(x,'artist',f),pick:null}))};
   pStoreSession(); pFeedback('',''); preloadP(0); preloadP(1); renderPaint(); scrollTo(0,0);
+  // on a phone the question starts at the top of the screen, so picture, answers and Next fit without scrolling
+  const el=$('pbody'); if(el.getBoundingClientRect().bottom>innerHeight) $('peyebrow').closest('.stage').scrollIntoView({block:'start'});
 }
 function preloadP(i){ const it=PSN&&PSN.items[i]; if(it){ const im=new Image(); im.decoding='async'; im.src=it.x.thumb; } }
 // one answer about one work: a miss sends it back to box 0, a right answer on a review day moves it up
@@ -14362,19 +14387,23 @@ function renderPaint(){
     sc.textContent=`${PSN.right} right`;
     if(it.again&&it.pick==null) h+=`<div class="hint">Again: you missed this one earlier in the round.</div>`;
     dots.innerHTML=PSN.items.map((o,k)=>`<span class="dot ${o.pick==null?(k===PSN.i?'cur':''):o.pick<0?'':(pRight(o)?'ok':'no')}"></span>`).join('');
-    h+=`<figure class="pframe" style="margin:0"><span class="ploading">Loading the picture…</span><img class="wait" src="${esc(x.thumb)}" data-big="${esc(pBig(x))}" alt="${it.pick!=null?esc(x.title+' by '+x.artist):'A painting to identify'}" decoding="async"></figure>`;
+    h+=`<figure class="pframe round" style="margin:0"><span class="ploading">Loading the picture…</span><img class="wait" src="${esc(x.thumb)}" data-big="${esc(pBig(x))}" alt="${it.pick!=null?esc(x.title+' by '+x.artist):'A painting to identify'}" decoding="async"></figure>`;
     if(it.kind==='title'&&it.pick==null) h+=`<div class="hint">By ${esc(x.artist)}${x.year?`, ${x.year}`:''}</div>`;
     if((it.kind==='year'||it.kind==='museum'||it.kind==='movement')&&it.pick==null) h+=`<div class="hint">${esc(x.title)}, by ${esc(x.artist)}${it.kind==='museum'&&x.year?`, ${x.year}`:''}</div>`;
-    h+=`<ol class="popts">${it.opts.map((o,k)=>{ let c='opt'; if(it.pick!=null){ if(o===ans) c+=' ok'; else if(k===it.pick) c+=' bad'; else c+=' dim'; }
+    h+=`<ol class="popts${it.pick!=null?' done':''}">${it.opts.map((o,k)=>{ let c='opt'; if(it.pick!=null){ if(o===ans) c+=' ok'; else if(k===it.pick) c+=' bad'; else c+=' dim'; }
       return `<li><button type="button" class="${c}" data-popt="${k}" ${it.pick!=null?'disabled':''}><kbd>${k+1}</kbd><span>${esc(o)}</span></button></li>`; }).join('')}</ol>`;
     if(it.pick!=null){
       h+=pCaption(x);
-      h+=`<div class="actions"><span class="pcredit">Image: <a href="${commonsPage(x.image)}" target="_blank" rel="noopener">Wikimedia Commons</a></span><span class="spacer"></span><button type="button" class="btn primary" data-pact="next">${PSN.i+1>=PSN.items.length?'Finish':'Next painting'}</button></div>`;
+      h+=`<div class="actions nextbar"><span class="pcredit">Image: <a href="${commonsPage(x.image)}" target="_blank" rel="noopener">Wikimedia Commons</a></span><span class="spacer"></span><button type="button" class="btn primary" data-pact="next">${PSN.i+1>=PSN.items.length?'Finish':'Next painting'}</button></div>`;
     }
     else h+=`<div class="actions"><button type="button" class="btn quiet" data-pact="quit">Stop</button><span class="spacer"></span><button type="button" class="btn quiet" data-pact="skip">Skip</button></div>`;
   }
+  // the answer keeps the picture that is already there: a new copy would blink
+  const old=el.querySelector('.pframe.round'), was=old&&old.querySelector('img'), tall=el.offsetHeight;
   el.innerHTML=h;
-  const img=el.querySelector('.pframe img');
+  let img=el.querySelector('.pframe img');
+  if(was&&img&&!was.classList.contains('wait')&&was.getAttribute('src')===img.getAttribute('src')&&img.closest('.round')){ was.alt=img.alt; img.closest('.pframe').replaceWith(old); img=null; }
+  if(!PG&&PSN&&PSN.phase!=='done'&&PSN.items[PSN.i].pick!=null) keepInView(PSN.items[PSN.i],el,tall);
   if(img){
     const shown=()=>{ img.classList.remove('wait'); const l=el.querySelector('.ploading'); if(l) l.remove(); };
     if(img.complete&&img.naturalWidth) shown();

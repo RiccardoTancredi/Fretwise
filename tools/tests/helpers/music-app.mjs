@@ -7,7 +7,7 @@ export async function musicApp({storage}={}){
   const nodes=new Map(), data=storage||new Map(), documentListeners={}; let now=0;
   function node(id){
     if(!nodes.has(id)){
-      const n={id,innerHTML:'',textContent:'',className:'',style:{},dataset:{},listeners:{},hidden:false,
+      const n={id,querySelector:()=>null,innerHTML:'',textContent:'',className:'',style:{},dataset:{},listeners:{},hidden:false,
         addEventListener(type,cb){(this.listeners[type]??=[]).push(cb);},setAttribute(){},querySelectorAll:()=>[],focus(){},
         parentNode:{clientWidth:900},showModal(){this.open=true;},close(){this.open=false;for(const f of this.listeners.close||[])f();}};
       n.classList={contains:k=>n.className.split(' ').includes(k),add(){},remove(){},toggle(){}};
