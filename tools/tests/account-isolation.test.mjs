@@ -35,7 +35,7 @@ test('blocked browser storage remains usable in memory without touching another 
 });
 
 async function platform(initialUid = 'owner', waitForAuth = Promise.resolve(), options = {}) {
-  const disk = backend(), writes = [], listeners = [], removed = [], foreground = [], notifications = [];
+  const disk = backend(), writes = [], listeners = [], removed = [], foreground = [], notifications = [], signedIn = [];
   if(options.legacy) disk.setItem('fretwise.pushToken',options.legacy);
   const seed=factory()(initialUid,disk);
   for(const [key,value] of Object.entries(options.local||{})) seed.setItem(key,value);
@@ -55,6 +55,7 @@ async function platform(initialUid = 'owner', waitForAuth = Promise.resolve(), o
   const U = {
     getAuth: () => auth, getRedirectResult: async () => null,
     onAuthStateChanged: (_, cb) => { changeAuth = cb; queueMicrotask(() => cb(auth.currentUser)); },
+    GoogleAuthProvider: { credential: t => 'google:' + t }, signInWithCredential: async (_, c) => { signedIn.push(c); },
     signOut: async () => { auth.currentUser = null; changeAuth(null); }
   };
   const document = { documentElement: {}, head: { appendChild() {} }, createElement: () => ({}), getElementById: () => null, addEventListener() {} };
@@ -66,13 +67,14 @@ async function platform(initialUid = 'owner', waitForAuth = Promise.resolve(), o
     context.Notification={permission:'granted'}; context.PushManager=function(){};
     context.navigator.serviceWorker={ready:Promise.resolve({showNotification:async(title,config)=>notifications.push({title,config})})};
   }
+  if(options.native){ const told=[]; context.fwNative={version:'1.0.7',reminders:options.granted!==false,told,tell:w=>told.push(w),ask:async(w,more)=>{ told.push(w+(more&&more.ask?'!':'')); const a=options.native[w]; if(a instanceof Error) throw a; return a||{}; }}; }
   context.window = context; context.self = context;
   vm.createContext(context); vm.runInContext(storageCode, context);
   // Replace SDK transport and expose private push functions inside this test VM only.
   const code=platformCode.replace(/import\(SDK\+'([^']+)'\)/g,"loadSDK('$1')")
-    .replace(/\}\)\(\);\s*$/, "window.testPush={refreshToken,removeToken};})();");
+    .replace(/\}\)\(\);\s*$/, "window.testPush={refreshToken,removeToken,enablePush,signOut};})();");
   vm.runInContext(code, context);
-  return { context, writes, listeners, removed, foreground, notifications, get reloads() { return reloads; },
+  return { context, signedIn, writes, listeners, removed, foreground, notifications, get reloads() { return reloads; },
     async ready() { await context.fretwiseReady; await new Promise(r => setImmediate(r)); },
     switchTo(uid) { auth.currentUser = uid ? { uid } : null; changeAuth(auth.currentUser); },
     deferRead() { reads = new Promise(r => { resolveRead = r; }); return () => resolveRead({ exists: () => true, data: () => ({ private: true }) }); }
@@ -159,4 +161,21 @@ test('explicitly disabled reminders remain disabled and a failed renewal preserv
   const failed=await platform('owner',Promise.resolve(),{pushSupport:true,token:'new',failSave:true,local:{'fretwise.pushToken':'old','fretwise.pushEnabled':'1'}}); await failed.ready();
   assert.equal(failed.context.fretwiseStorage.getItem('fretwise.pushToken'),'old');
   assert.equal(failed.removed.length,0);
+});
+
+test('in the Android app sign-in uses the phone’s account window, and closing it is not an error', async () => {
+  const p = await platform(null, Promise.resolve(), { native: { signIn: { idToken: 'abc' } } }); await p.ready();
+  await p.context.fretwiseWordsSource.signIn(); assert.deepEqual(p.signedIn, ['google:abc']);
+  const closed = await platform(null, Promise.resolve(), { native: { signIn: new Error('cancelled') } }); await closed.ready();
+  await closed.context.fretwiseWordsSource.signIn(); assert.deepEqual(closed.signedIn, []);
+});
+
+test('in the Android app reminders go to the phone’s own address, asked for only when turned on, and stop at sign-out', async () => {
+  const p = await platform('owner', Promise.resolve(), { native: { reminderToken: { token: 'phone' } } }); await p.ready();
+  assert.equal(p.writes.filter(w => w.path.endsWith('/push')).length, 0); assert.ok(!p.context.fwNative.told.includes('reminderToken!'));
+  await p.context.testPush.enablePush();
+  assert.ok(p.context.fwNative.told.includes('reminderToken!'));
+  assert.deepEqual(Object.entries(p.writes.find(w => w.path.endsWith('/push')).value.tokens).map(([k, v]) => [k, v.ua]), [['phone', 'Fretwise for Android 1.0.7']]);
+  await p.context.testPush.signOut();
+  assert.deepEqual(p.removed, [{ path: 'users/owner/state/push', token: 'phone' }]); assert.ok(p.context.fwNative.told.includes('signOut'));
 });

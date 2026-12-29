@@ -24,7 +24,7 @@ class AppTest {
 
     @Before fun open() {
         app = ActivityScenario.launch(MainActivity::class.java)
-        until("the home screen", "!!document.querySelector('.app') && !!window.fretwiseApp")
+        until("the home screen", "!!window.fretwiseApp && !!document.querySelector('#acct button')")
     }
 
     @After fun close() = app.close()
@@ -39,6 +39,7 @@ class AppTest {
     }
 
     @Test fun aPhraseIsSaidToTheEnd() {
+        until("the phone's voices", "speechSynthesis.getVoices().length > 0")
         js("window.__end=0; const u=new SpeechSynthesisUtterance('hola'); u.lang='es-ES'; u.onend=()=>{ window.__end=1; }; speechSynthesis.speak(u)")
         until("the end of the phrase", "window.__end === 1")
         Log.i("AppTest", "voices: " + js("speechSynthesis.getVoices().map(v=>v.name+' '+v.lang).join(', ')"))
@@ -65,12 +66,17 @@ class AppTest {
 
     @Test fun theBackButtonGoesUpThenLeaves() {
         js("[...document.querySelectorAll('button')].find(b => /Guitar/.test(b.innerText)).click()")
-        until("the guitar section", "history.length > 1")
+        until("the guitar section", "!!(history.state && history.state.fwSection)")
         picture("guitar")
-        app.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        Thread.sleep(800)
+        back()
+        until("the home screen again", "!(history.state && history.state.fwSection)")
         assertEquals(Lifecycle.State.RESUMED, app.state)
+        back()
+        Thread.sleep(1500)
+        assertTrue("still in front: ${app.state}", !app.state.isAtLeast(Lifecycle.State.RESUMED))
     }
+
+    private fun back() { app.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
 
     private fun js(code: String): String {
         var out = ""

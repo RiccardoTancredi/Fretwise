@@ -134,6 +134,16 @@ Enable reminders separately on each phone, while signed in to that person's own 
 
 If an older installation stops receiving reminders, reload it, then check **Remind me on this device** (turn it off and on if necessary). **Send a test notification** checks local display only. The Actions log reports device counts, expired registrations and messages accepted by FCM for each account; acceptance by FCM does not confirm that the phone displayed the notification.
 
+## Android app (optional)
+
+`android/` is a small Kotlin app that shows the live site full screen, so an update to the site reaches it without a new APK. Kotlin adds what a page inside an app can't do: Google sign-in through the phone's own account window, the phone's voices, and the daily reminder as a normal Android notification. Progress is in the same account as on the web. It needs Android 8 or later.
+
+1. **Signing key, once.** On your computer run `android/make-key.sh`. It makes the key in `~/.fretwise-android`, puts it in the GitHub secrets `KEYSTORE_B64` and `KEYSTORE_PASSWORD`, and prints the SHA-1 for the next step. Keep a copy of that folder: without it a new version can't be installed over the old one.
+2. **Firebase, once.** Project settings → **Your apps → Add app → Android**: package name `it.fretwise.app`, and the SHA-1. Download `google-services.json` into `android/app/` and commit it (like `firebase-config.js`, it identifies the project and isn't secret). Without it the app opens, but sign-in and reminders don't work.
+3. **APK.** GitHub → **Actions → Android app → Run workflow**. The APK is in the run's **Artifacts**; open it on the phone and allow the installation.
+
+The same workflow opens the app on a virtual phone and checks the bridge, the voice, dark mode, the back button and opening offline. If the site is also installed on the phone from Chrome with reminders on, turn them off there, or each reminder arrives twice.
+
 ## Scheduled jobs
 
 | Workflow | When | What |
@@ -154,7 +164,7 @@ python3 -m http.server -d dist 8000  # then open http://localhost:8000
 node tools/build-paintings.mjs       # refresh the paintings list
 ```
 
-`src/app.html` is the whole app: one page, no build step, no framework. It is also the version that runs inside Claude. `web/` holds the web-only parts: sign-in and sync (`platform.js`), the service worker, the manifest and the icons.
+`src/app.html` is the whole app: one page, no build step, no framework. It is also the version that runs inside Claude. `web/` holds the web-only parts: sign-in and sync (`platform.js`), the page's half of the Android app (`native.js`), the service worker, the manifest and the icons.
 
 Paintings are limited to painters who died more than 70 years ago, because the rest are still under copyright in the EU. The cut-off moves forward every January.
 
