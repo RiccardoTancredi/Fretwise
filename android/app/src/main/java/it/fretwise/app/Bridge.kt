@@ -49,15 +49,12 @@ class Bridge(
             "signIn" -> google.start { token, error -> if (token != null) answer { put("idToken", token) } else fail(error ?: "unknown") }
             "signOut" -> { google.forget(); answer() }
 
-            // ask: the person has just turned reminders on, so the phone's own question may appear
-            "reminderToken" -> {
-                val go = { ok: Boolean ->
-                    if (!ok || !Reminders.allowed(activity)) fail("blocked")
-                    else Reminders.token(activity) { token, error -> if (token != null) answer { put("token", token) } else fail(error ?: "unknown") }
-                }
-                if (ask.optBoolean("ask") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) permissions.ask(Manifest.permission.POST_NOTIFICATIONS, go)
-                else go(true)
+            // the person has just turned reminders on, so the phone's own question may appear
+            "allowReminders" -> {
+                val then = { _: Boolean -> if (Reminders.allowed(activity)) answer() else fail("blocked") }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) permissions.ask(Manifest.permission.POST_NOTIFICATIONS, then) else then(true)
             }
+            "remind" -> ask.optJSONObject("plan")?.let { Reminders.keep(activity.applicationContext, it.toString()) }
             "testReminder" -> if (Reminders.test(activity)) answer() else fail("blocked")
 
             "voices" -> voice.choices(ask.optJSONArray("langs").strings()) { list ->

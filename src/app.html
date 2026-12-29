@@ -15080,7 +15080,10 @@ window.fretwiseApp={
   wordsChanged(){ if(view==='words') renderWords(); else if(view==='home') renderHome(); },
   refreshWords(){ return refreshWords(); },
   clearWords(){ WD={}; wSaveData(); if(view==='words') renderWords(); },
-  theme:{ get:themeNow, set:setTheme }
+  theme:{ get:themeNow, set:setTheme },
+  // for the Android app's reminder: today's counts, and the words due by a time
+  dayKey, today:()=>({day:dayKey(),done:doneToday,goal:goalFor}),
+  wordsDue:t=>Object.values(WP.p||{}).reduce((n,l)=>n+Object.values(l).filter(v=>v.due<=t).length,0)
 };
 
 load(); loadLocalRuns(); loadChess(); liLoad(); wLoad(); vLoad(); rmLoad(); actLoad(); pLoad(); setInst(S.inst); applyTheme(themeNow()); if(themeNow()==='sun') sunLocate(false);

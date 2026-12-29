@@ -136,13 +136,13 @@ If an older installation stops receiving reminders, reload it, then check **Remi
 
 ## Android app (optional)
 
-`android/` is a small Kotlin app that shows the live site full screen, so an update to the site reaches it without a new APK. Kotlin adds what a page inside an app can't do: Google sign-in through the phone's own account window, the phone's voices, and the daily reminder as a normal Android notification. Progress is in the same account as on the web. It needs Android 8 or later.
+`android/` is a small Kotlin app that shows the live site full screen, so an update to the site reaches it without a new APK. After the first visit it opens offline too. Kotlin adds what a page inside an app can't do: Google sign-in through the phone's own account window, the phone's voices, and the daily reminder, rung by the phone itself on time (it knows what was practised up to the last time the app was open). Progress is in the same account as on the web. It needs Android 8 or later.
 
 1. **Signing key, once.** On your computer run `android/make-key.sh`. It makes the key in `~/.fretwise-android`, puts it in the GitHub secrets `KEYSTORE_B64` and `KEYSTORE_PASSWORD`, and prints the SHA-1 for the next step. Keep a copy of that folder: without it a new version can't be installed over the old one.
-2. **Firebase, once.** Project settings → **Your apps → Add app → Android**: package name `it.fretwise.app`, and the SHA-1. Download `google-services.json` into `android/app/` and commit it (like `firebase-config.js`, it identifies the project and isn't secret). Without it the app opens, but sign-in and reminders don't work.
+2. **Firebase, once.** Project settings → **Your apps → Add app → Android**: package name `it.fretwise.app`, and the SHA-1. Skip the rest (`google-services.json` isn't needed). Without this the app works, but Google sign-in doesn't.
 3. **APK.** GitHub → **Actions → Android app → Run workflow**. When it has passed its checks the APK appears in [Releases](https://github.com/RiccardoTancredi/Fretwise/releases/latest), the link to share: open it on the phone, download the `.apk` and allow the installation. A new one is needed only when `android/` changes.
 
-The same workflow opens the app on a virtual phone and checks the bridge, the voice, dark mode, the back button and opening offline. If the site is also installed on the phone from Chrome with reminders on, turn them off there, or each reminder arrives twice.
+The same workflow opens the app on a virtual phone and checks the bridge, the voice, the reminder, dark mode, the back button and opening offline. If the site is also installed on the phone from Chrome with reminders on, turn them off there, or you get both.
 
 ## Scheduled jobs
 

@@ -67,7 +67,7 @@ async function platform(initialUid = 'owner', waitForAuth = Promise.resolve(), o
     context.Notification={permission:'granted'}; context.PushManager=function(){};
     context.navigator.serviceWorker={ready:Promise.resolve({showNotification:async(title,config)=>notifications.push({title,config})})};
   }
-  if(options.native){ const told=[]; context.fwNative={version:'1.0.7',reminders:options.granted!==false,told,tell:w=>told.push(w),ask:async(w,more)=>{ told.push(w+(more&&more.ask?'!':'')); const a=options.native[w]; if(a instanceof Error) throw a; return a||{}; }}; }
+  if(options.native){ const told=[], plans=[]; context.setInterval=()=>0; context.fwNative={version:'1.0.7',reminders:true,told,plans,tell:(w,m)=>{ told.push(w); if(m&&m.plan) plans.push(m.plan); },ask:async w=>{ told.push(w); const a=options.native[w]; if(a instanceof Error) throw a; return a||{}; }}; }
   context.window = context; context.self = context;
   vm.createContext(context); vm.runInContext(storageCode, context);
   // Replace SDK transport and expose private push functions inside this test VM only.
@@ -170,12 +170,17 @@ test('in the Android app sign-in uses the phone’s account window, and closing 
   await closed.context.fretwiseWordsSource.signIn(); assert.deepEqual(closed.signedIn, []);
 });
 
-test('in the Android app reminders go to the phone’s own address, asked for only when turned on, and stop at sign-out', async () => {
-  const p = await platform('owner', Promise.resolve(), { native: { reminderToken: { token: 'phone' } } }); await p.ready();
-  assert.equal(p.writes.filter(w => w.path.endsWith('/push')).length, 0); assert.ok(!p.context.fwNative.told.includes('reminderToken!'));
+test('in the Android app the phone rings the reminder: it gets the plan once reminders are on, and stops at sign-out', async () => {
+  const p = await platform('owner', Promise.resolve(), { pushSupport: true, native: {}, push: { hour: 20, items: { guitar: true, chess: false, words: true } } }); await p.ready();
+  p.context.FW_FULL = true;
+  p.context.fretwiseApp = { reconnect() {}, refreshWords: async () => {}, wordsChanged() {}, dayKey: t => new Date(t).toISOString().slice(0, 10), today: () => ({ day: 'today', done: k => k === 'guitar' ? 1 : 3, goal: k => k === 'guitar' ? 1 : 10 }), wordsDue: () => 4 };
+  assert.deepEqual(p.context.fwNative.plans, []);
   await p.context.testPush.enablePush();
-  assert.ok(p.context.fwNative.told.includes('reminderToken!'));
-  assert.deepEqual(Object.entries(p.writes.find(w => w.path.endsWith('/push')).value.tokens).map(([k, v]) => [k, v.ua]), [['phone', 'Fretwise for Android 1.0.7']]);
+  assert.ok(p.context.fwNative.told.includes('allowReminders'));
+  const plan = JSON.parse(JSON.stringify(p.context.fwNative.plans.at(-1)));
+  assert.equal(plan.on, true); assert.equal(plan.hour, 20); assert.equal(plan.day, 'today'); assert.equal(Object.keys(plan.due).length, 7);
+  assert.deepEqual(plan.items.filter(x => /Guitar|Words|Chess/.test(x.name)), [{ name: 'Guitar', done: 1, goal: 1 }, { name: 'Words', done: 3, goal: 10 }]);
+  assert.equal(p.writes.filter(w => w.path.endsWith('/push')).length, 0);   // no browser address is registered
   await p.context.testPush.signOut();
-  assert.deepEqual(p.removed, [{ path: 'users/owner/state/push', token: 'phone' }]); assert.ok(p.context.fwNative.told.includes('signOut'));
+  assert.equal(p.context.fwNative.plans.at(-1).on, false); assert.ok(p.context.fwNative.told.includes('signOut'));
 });

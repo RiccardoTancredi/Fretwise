@@ -5,10 +5,6 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-// Firebase's file for this app (Project settings → Your apps → Android). Without it the app still
-// builds and runs; sign-in and reminders say they aren't set up yet.
-if (file("google-services.json").isFile) apply(plugin = libs.plugins.google.services.get().pluginId)
-
 // The personal signing key comes from the GitHub secrets, never from the repository. It is always the
 // same one, so each APK installs over the last and keeps its data.
 val keyFile = System.getenv("KEYSTORE_FILE")?.let { file(it) }
@@ -72,8 +68,8 @@ dependencies {
     implementation(libs.credentials)
     implementation(libs.credentials.play)
     implementation(libs.googleid)
-    implementation(libs.messaging)
     testImplementation(libs.junit)
+    testImplementation(libs.json)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.runner)
     androidTestImplementation(libs.androidx.test.core)

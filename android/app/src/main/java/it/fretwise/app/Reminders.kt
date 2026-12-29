@@ -1,35 +1,53 @@
 package it.fretwise.app
 
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.google.firebase.FirebaseApp
-import com.google.firebase.messaging.FirebaseMessaging
-import com.google.firebase.messaging.FirebaseMessagingService
-import com.google.firebase.messaging.RemoteMessage
+import androidx.core.content.edit
+import java.time.LocalDate
+import java.time.ZonedDateTime
 
-/** The daily reminder. The same job that notifies the browsers sends it, so what was practised on another device counts. */
+/**
+ * The daily reminder, rung by the phone itself: on time and without a connection. It knows what the site
+ * told it the last time the app was open, so practice done since then on another device isn't counted.
+ */
 object Reminders {
+    const val RING = "it.fretwise.app.RING"
     private const val CHANNEL = "daily"
     private const val DAILY = 1
     private const val TEST = 2
 
+    private fun store(context: Context) = context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+    private fun plan(context: Context) = store(context).getString("plan", null)?.let(Plan::from)
+
     fun allowed(context: Context) = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-    /** This phone's address for the reminders. */
-    fun token(context: Context, done: (token: String?, error: String?) -> Unit) {
-        if (FirebaseApp.getApps(context).isEmpty()) return done(null, "this build isn’t registered in Firebase yet")
-        FirebaseMessaging.getInstance().token.addOnCompleteListener {
-            if (it.isSuccessful) done(it.result, null) else done(null, it.exception?.message ?: "no answer from Google")
-        }
+    fun keep(context: Context, plan: String) {
+        store(context).edit { putString("plan", plan) }
+        schedule(context)
     }
 
-    fun show(context: Context, title: String, body: String) = post(context, DAILY, title, body)
+    /** Android may ring it some minutes late to save battery; ringing on the dot needs a permission not worth asking for. */
+    fun schedule(context: Context) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val ring = PendingIntent.getBroadcast(context, 0, Intent(context, ReminderReceiver::class.java).setAction(RING),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val plan = plan(context)
+        if (plan == null || !plan.on) return alarms.cancel(ring)
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, plan.next(ZonedDateTime.now()).toInstant().toEpochMilli(), ring)
+    }
+
+    fun ring(context: Context) {
+        val message = plan(context)?.takeIf { it.on }?.message(LocalDate.now()) ?: return
+        post(context, DAILY, message.title, message.body)
+    }
 
     fun test(context: Context) = post(context, TEST, context.getString(R.string.app_name), context.getString(R.string.reminder_test))
 
@@ -53,8 +71,10 @@ object Reminders {
     }
 }
 
-class ReminderService : FirebaseMessagingService() {
-    override fun onMessageReceived(message: RemoteMessage) {
-        Reminders.show(this, message.data["title"] ?: getString(R.string.app_name), message.data["body"].orEmpty())
+/** Rings the reminder and sets the next one. Alarms are lost when the phone restarts or the app updates, and move with the clock. */
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Reminders.RING) Reminders.ring(context)
+        Reminders.schedule(context)
     }
 }

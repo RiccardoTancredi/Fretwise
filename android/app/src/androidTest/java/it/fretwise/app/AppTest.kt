@@ -1,6 +1,9 @@
 package it.fretwise.app
 
+import android.app.NotificationManager
+import android.content.Intent
 import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import android.webkit.ServiceWorkerController
@@ -79,7 +82,7 @@ class AppTest {
     }
 
     @Test fun theBackButtonGoesUpThenLeaves() {
-        js("[...document.querySelectorAll('button')].find(b => b.offsetHeight > 0 && /Guitar/.test(b.innerText)).click()")
+        tap("[data-inst=guitar]") // a real tap: the browser skips screens that no finger opened
         until("the guitar section", "!!(history.state && history.state.fwSection)")
         picture("guitar")
         back()
@@ -102,6 +105,34 @@ class AppTest {
         Log.i("AppTest", "setLanguage es-ES: ${tts.setLanguage(java.util.Locale.forLanguageTag("es-ES"))}")
         tts.shutdown()
     }
+
+    @Test fun theReminderRings() {
+        val soon = java.time.LocalTime.now().plusHours(2).hour
+        js("fwNative.tell('remind', {plan: {on: true, hour: $soon, day: '', items: [{name: 'Guitar', done: 0, goal: 1}], due: {}}})")
+        Thread.sleep(1500)
+        assertTrue("no alarm is set", output("dumpsys alarm").contains(Reminders.RING))
+        phone.targetContext.sendBroadcast(Intent(phone.targetContext, ReminderReceiver::class.java).setAction(Reminders.RING))
+        Thread.sleep(1500)
+        val shown = phone.targetContext.getSystemService(NotificationManager::class.java).activeNotifications.map { it.notification.extras.getString("android.title") }
+        assertTrue("shown: $shown", "Not done yet today" in shown)
+        shell("cmd statusbar expand-notifications")
+        picture("reminder")
+        shell("cmd statusbar collapse")
+        js("fwNative.tell('remind', {plan: {on: false, hour: 0, day: '', items: [], due: {}}})")
+        Thread.sleep(1500)
+        assertTrue("the alarm is still set", !output("dumpsys alarm").substringBefore("Alarm Stats").contains("tag=*walarm*:" + Reminders.RING))
+    }
+
+    private fun tap(selector: String) {
+        val (x, y) = js("(() => { const r = document.querySelector('$selector').getBoundingClientRect(); return (r.x + r.width / 2) * devicePixelRatio + ',' + (r.y + r.height / 2) * devicePixelRatio })()")
+            .trim('"').split(",").map { it.toFloat() }
+        val corner = IntArray(2)
+        app.onActivity { it.web.getLocationOnScreen(corner) }
+        shell("input tap ${(corner[0] + x).toInt()} ${(corner[1] + y).toInt()}")
+    }
+
+    private fun output(command: String) =
+        ParcelFileDescriptor.AutoCloseInputStream(phone.uiAutomation.executeShellCommand(command)).bufferedReader().use { it.readText() }
 
     private fun back() { app.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
 
