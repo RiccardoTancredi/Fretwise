@@ -11659,6 +11659,15 @@ const RM_FORM=Object.fromEntries(RM_FORMS.map(x=>[x.id,x]));
 const RM_FORM_SETS={sf1:['maj','min','hmin','mmin'],sf2:['dor','phr','lyd','mix','loc'],sf3:['majp','minp','blues'],sf4:['phrd','lydd','alt','hung','whole','dimwh','dimhw']};
 // a scale can be spelled and its degrees asked when its notes have one letter each: seven notes, no two on a letter
 const rsLetters=x=>x.deg.map(d=>+d.replace(/[^0-9]/g,''));
+// Marking a formula: a scale has each degree in one form, so a new mark on a row takes the place of the old one.
+// Four scales (blues, altered, the two diminished) have one degree in two forms: there a row holds two marks.
+const rsTwice=x=>new Set(rsLetters(x)).size<x.deg.length;
+function rmFormTap(x,sel,d){
+  if(sel.delete(d)) return;
+  const row=[...sel].filter(y=>y.slice(-1)===d.slice(-1));
+  if(row.length>(rsTwice(x)?1:0)) sel.delete(row[0]);
+  sel.add(d);
+}
 const rsSpellable=x=>x.st.length===7&&new Set(rsLetters(x)).size===7;
 const RS_L='CDEFGAB', RS_P=[0,2,4,5,7,9,11], RS_ACC={0:'','1':'♯','2':'𝄪','-1':'♭','-2':'𝄫'};
 const rsPc=n=>(RS_P[RS_L.indexOf(n[0])]+(n.includes('♯')?1:n.includes('♭')?-1:0)+12)%12;
@@ -12925,7 +12934,7 @@ function rmScaleCardHtml(c,shown){
   let h=`<div class="wcard vcard rcard rtcard"><div class="rset">${RM_ICON.book} ${esc(set.name)}</div>`;
   if(c.form==='f'){
     const ok=shown&&rmFormRight(c,RT.fsel);
-    h+=`<div class="rqq"><span>${esc(nm)}: which degrees? Mark each one as a degree of the major scale, flat or sharp where it differs.</span></div>`+rmFormGrid(c,RT.fsel,shown);
+    h+=`<div class="rqq"><span>${esc(nm)}: which degrees? Mark each one as a degree of the major scale, flat or sharp where it differs.${rsTwice(x)?' One degree is there twice, in two forms.':''}</span></div>`+rmFormGrid(c,RT.fsel,shown);
     if(!shown) h+=`<button type="button" class="btn primary" data-rmact="fcheck">Check</button>`;
     else h+=`<div class="rwhy ${ok?'ok':'no'}"><b>${ok?'Right.':'Not quite.'}</b> ${esc(nm)} is ${esc(x.deg.join(' '))}. ${esc(FORM_NOTE[c.scale]||'')}</div><button type="button" class="btn primary" data-rmact="next">Next</button>`;
   }else{
@@ -13382,7 +13391,7 @@ $('rmbody').addEventListener('click',e=>{
   if(t.hasAttribute('data-rmcof')){ rmGoCircle(); return; }
   if(t.dataset.rmexp){ rmPlayEx(rmExById(t.dataset.rmexp),t.dataset.how,t.closest('.rex')); return; }
   if(t.dataset.rmpractice){ rmPractice(t.dataset.rmpractice); return; }
-  if(t.dataset.rmfd){ if(RT&&RT.phase==='ask'&&RT.fsel){ const d=t.dataset.rmfd; if(RT.fsel.has(d)) RT.fsel.delete(d); else RT.fsel.add(d); renderRead(); } return; }
+  if(t.dataset.rmfd){ if(RT&&RT.phase==='ask'&&RT.fsel){ rmFormTap(RM_FORM[rmCard(RT.k).scale],RT.fsel,t.dataset.rmfd); renderRead(); } return; }
   if(t.dataset.rmans){ const a=t.dataset.rmans.split('|'), i=+a.pop(), k=a.join('|'); if(RMV&&RMV.tab==='lesson') rmLessonAnswer(k,i); else rmTheory(i); return; }
   if(t.dataset.rmmode){ if(RM.set.mode!==t.dataset.rmmode){ RM.set.mode=t.dataset.rmmode; RM.set.t=Date.now(); rmSave(); rmStop(); rmNew(); renderRead(); } return; }
   if(t.dataset.rmplay){ e.stopPropagation(); rmPlayBtn(t.dataset.rmplay); return; }

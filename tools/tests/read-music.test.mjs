@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 // the read music data block of the app is pure: run it on its own
 const src=await readFile(new URL('../../src/app.html',import.meta.url),'utf8');
 const a=src.indexOf('/* ---------- read music data'), b=src.indexOf('/* ---------- end of read music data ---------- */');
-const R=new Function(src.slice(a,b)+';return {RM_SETS,RM_SET,RM_KEYSET,RM_RANGE,RM_NX,RM_Y0,RM_IVI,RM_QI,rmSetKeys,rmCard,rmStaffSvg,rmLayout,rmStep,rmP,rmSci,rmMidi,rmEarExample,rmGuessPitch,rmNm,RM_LESSONS,RM_LESSON,rmEx,rmStaffRow,rmKeyAlt,RM_KEYS,RM_KSIG,RM_MAJ,RM_DIA3,RM_DIA7,RM_PROGS,RM_SCALES,rmProg,rmScale,rhMeter,rhParse,rhBuild,rhJudge,rhNewPattern,rhSvg,RH_SIMPLE,RH_COMPOUND,RH_METERS,RM_FORMS,RM_FORM,rsSpell,rsNotes,rsSpellable,rmScaleQ,RS_ROOTS,RM_KEYS};')();
+const R=new Function(src.slice(a,b)+';return {rmFormTap,rsTwice,RM_SETS,RM_SET,RM_KEYSET,RM_RANGE,RM_NX,RM_Y0,RM_IVI,RM_QI,rmSetKeys,rmCard,rmStaffSvg,rmLayout,rmStep,rmP,rmSci,rmMidi,rmEarExample,rmGuessPitch,rmNm,RM_LESSONS,RM_LESSON,rmEx,rmStaffRow,rmKeyAlt,RM_KEYS,RM_KSIG,RM_MAJ,RM_DIA3,RM_DIA7,RM_PROGS,RM_SCALES,rmProg,rmScale,rhMeter,rhParse,rhBuild,rhJudge,rhNewPattern,rhSvg,RH_SIMPLE,RH_COMPOUND,RH_METERS,RM_FORMS,RM_FORM,rsSpell,rsNotes,rsSpellable,rmScaleQ,RS_ROOTS,RM_KEYS};')();
 const json=async f=>JSON.parse(await readFile(new URL('./fixtures/'+f,import.meta.url),'utf8'));
 
 test('the chords are the 1392 of the Anki deck: same symbol, name, inversion, clef, level and pitches',async()=>{
@@ -245,4 +245,15 @@ test('key cards: the scale, the signature and the chords of every major key, one
   assert.equal(R.rmCard('y|s|6').opts[0],'F♯ G♯ A♯ B C♯ D♯ E♯');
   assert.equal(R.rmCard('y|b|10').opts[0],'2 flats: B♭ E♭');
   assert.equal(R.rmCard('y|h|0').opts[0],'Cmaj7 · Dm7 · Em7 · Fmaj7 · G7 · Am7 · Bm7♭5');
+});
+
+test('a degree takes one form at a time, except in the four scales that have one degree twice',()=>{
+  assert.deepEqual(R.RM_FORMS.filter(R.rsTwice).map(x=>x.id),['blues','alt','dimwh','dimhw']);
+  const mark=(id,...ds)=>{ const sel=new Set(); for(const d of ds) R.rmFormTap(R.RM_FORM[id],sel,d); return [...sel]; };
+  assert.deepEqual(mark('mmin','♭2','2','♯2','3'),['♯2','3']);
+  assert.deepEqual(mark('mmin','2','2'),[]);
+  assert.deepEqual(mark('blues','♭5','5'),['♭5','5']);
+  assert.deepEqual(mark('blues','♭5','5','♯5'),['5','♯5']);
+  // every scale can still be answered right, whatever was marked before
+  for(const x of R.RM_FORMS){ const sel=new Set(); for(const d of ['♭2','♯3','4','♯6',...x.deg.slice(1)]) if(!sel.has(d)) R.rmFormTap(x,sel,d); for(const d of x.deg.slice(1)) assert.ok(sel.has(d),x.id+' '+d); }
 });
