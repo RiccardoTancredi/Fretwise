@@ -3,6 +3,7 @@ package it.fretwise.app
 import android.graphics.Bitmap
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import android.webkit.ServiceWorkerController
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -60,9 +61,21 @@ class AppTest {
 
     @Test fun itOpensOffline() {
         until("the copy kept on the phone", "navigator.serviceWorker.controller !== null || (window.__r || (window.__r = 1, setTimeout(() => location.reload(), 4000)), false)")
-        app.onActivity { it.web.settings.blockNetworkLoads = true }
-        js("window.__old = 1; location.reload()")
-        until("the page without a network", "!window.__old && !!window.fretwiseApp")
+        // cut off both the page and its service worker, then check that nothing gets through
+        val worker = ServiceWorkerController.getInstance().serviceWorkerWebSettings
+        try {
+            app.onActivity { it.web.settings.blockNetworkLoads = true; worker.blockNetworkLoads = true }
+            js("window.__net = ''; fetch('sounds/piano/A1.mp3?' + Date.now()).then(() => { __net = 'through' }, () => { __net = 'cut' })")
+            until("the network to be cut", "window.__net !== ''")
+            assertEquals("\"cut\"", js("window.__net"))
+            js("window.__old = 1; location.reload()")
+            until("the page without a network", "!window.__old && !!window.fretwiseApp && !!document.querySelector('.pick')")
+            js("document.querySelector('[data-inst=guitar]').click()")
+            until("an exercise without a network", "!!(history.state && history.state.fwSection)")
+            picture("offline")
+        } finally {
+            app.onActivity { worker.blockNetworkLoads = false }
+        }
     }
 
     @Test fun theBackButtonGoesUpThenLeaves() {
