@@ -756,6 +756,12 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 /* Read music */
 .rstaff{display:block;width:100%;height:auto;color:var(--ink)}
 .rcard .rstaff{max-width:620px;margin:0 auto}
+/* the answer makes a card taller: what goes on to the next one stays on the screen, at its foot, so nothing has to be scrolled */
+.rcard{scroll-margin-top:10px}
+.rcard [data-rmact="next"],.rcard .vjudge,.rplay:has(>[data-rmivq="next"]){position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2}
+.rcard [data-rmact="next"],[data-rmivq="next"]{min-width:min(220px,60%);min-height:50px;box-shadow:0 0 0 6px var(--surface-2),0 6px 18px rgb(0 0 0/.22)}
+.rcard .vjudge{bottom:0;background:var(--surface-2)}
+.rcard.vtap{overflow:clip}
 .rset{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .rletters{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;width:100%;max-width:480px}
 .rlet{min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-family:var(--font-display);font-weight:800;font-size:1.3rem;cursor:pointer;padding:0}
@@ -12980,8 +12986,8 @@ function rmTrainHtml(){
     h+=`<div class="wcard vcard rcard"><div class="rset">${esc(set.name)}</div>`
       +(shown?rmEarStaff(ex,'The notes you heard',wrong?rmEarYours():null)+rmAnswerHtml(c,ex):`<div class="rearq">${RM_ICON.ear}<span>${set.how==='prog'?(set.id==='e9'?'Listen: how does the phrase end?':'Listen: which progression is it?'):set.how==='scale'?'Listen: which scale is it?':set.how==='inv'?`Listen: a ${c.q==='maj'?'major':'minor'} triad. Which inversion?`:set.how==='chord'?'Listen: which chord is it?':'Listen: which interval is it?'}</span></div>`)
       +rmPlayHtml(c,ex)
-      +`<div class="ropts${set.how==='prog'||set.how==='scale'?' two':set.opts.length>6?' many':''}" role="group" aria-label="Answers">${set.opts.map(o=>rmOptHtml(set,o,shown?(o===c.ans?' good':o===RT.pick?' bad':''):'',shown)).join('')}</div>`
       +(wrong?`<div class="rplay"><button type="button" class="btn rbad" data-rmplay="yours">▶ Yours: ${esc(rmOptName(set,RT.pick,c.q))}</button><button type="button" class="btn rgood" data-rmplay="right">▶ Right: ${esc(c.title)}</button></div>`:'')
+      +`<div class="ropts${set.how==='prog'||set.how==='scale'?' two':set.opts.length>6?' many':''}" role="group" aria-label="Answers">${set.opts.map(o=>rmOptHtml(set,o,shown?(o===c.ans?' good':o===RT.pick?' bad':''):'',shown)).join('')}</div>`
       +(shown?`<button type="button" class="btn primary" data-rmact="next">Next</button>`:'')+`</div>`;
     if(wrong&&['up','down','together'].includes(set.how)) h+=rmSongNoteHtml(c.ans,RT.pick,set.how==='down'?'down':'up');
   }else if(c.kind==='theory'||c.kind==='key'){
@@ -13327,6 +13333,13 @@ function rmStatsHtml(){
     return `<div class="totals"><b>${label}</b>: ${items.length} cards in training · ${seen} practised · ${mastered} mastered · ${rmDueCount(mode)} due now</div>`; };
   return `<h2>Your cards</h2>${line('read','Reading')}${line('ear','Ear training')}<div class="hint" style="margin-top:6px">${readDoc?'Progress saved to your account':'Progress saved in this browser'}. The reading cards come from your Anki decks, drawn and played here.</div>`;
 }
+// after an answer: up to the card's top when that has gone off the screen, or down just enough to read a why hidden behind Next. Otherwise the page stays put
+function rmInView(){
+  const c=document.querySelector('#rmbody .rcard'); if(!c) return;
+  const top=c.getBoundingClientRect().top-10, why=c.querySelector('.rwhy'), n=c.querySelector('[data-rmact="next"]');
+  const under=why&&n?why.getBoundingClientRect().bottom+8-(Math.min(n.getBoundingClientRect().top,innerHeight-62)):0;
+  if(top<-10) scrollBy(0,top); else if(under>0) scrollBy(0,Math.min(under,Math.max(0,top)));
+}
 function renderRead(){
   if(view!=='read') return;
   $('rmeyebrow').textContent='Read music';
@@ -13342,6 +13355,7 @@ function renderRead(){
   else{ $('rmprompt').innerHTML=RM_ICON.note+' Read music'; if(!RT||rmItems().indexOf(RT.k)<0&&RT.phase!=='shown') rmNew(); h=rmTrainHtml(); }
   $('rmbody').innerHTML=h; $('rmsettings').innerHTML=rmSettingsHtml(); $('rmstats').innerHTML=rmStatsHtml();
   if(!RMV){ const c=document.querySelector('[data-rmtap]'); if(c) c.focus({preventScroll:true}); }
+  if(!RMV&&RT&&RT.phase==='shown'&&!RT.inView){ RT.inView=true; rmInView(); }
   // an ear card plays as soon as it shows
   if(!RMV&&RT&&RT.fresh&&RT.phase==='ask'&&!(RM_CELEBRATE||rmToday()>=rmGoal()&&RM_CONT!==romeDay())){ RT.fresh=false; const ex=RT.ex; setTimeout(()=>{ if(view==='read'&&!RMV&&RT&&RT.ex===ex) rmEarPlay(ex); },300); }
 }
