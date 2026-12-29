@@ -27,6 +27,7 @@ const page = `<!doctype html>
 <script src="firebase-config.js"></script>
 <script src="access.js"></script>
 <script src="account-storage.js"></script>
+<script src="native.js"></script>
 <script src="platform.js"></script>
 ${headPart}
 </head>
@@ -56,7 +57,7 @@ const accessJs = fullIds.length || process.env.CI
 await writeFile(at('dist/access.js'), accessJs);
 console.log(fullIds.length ? `full app for ${new Set(fullIds).size} accounts` : process.env.CI ? 'no Account IDs given: everyone sees the music sections only' : 'local build: every section shown');
 // a new service-worker version whenever anything changes, so phones pick up updates
-const hash = createHash('sha256').update(page).update(accessJs).update(await readFile(at('web/platform.js'))).update(await readFile(at('web/account-storage.js'))).update(await readFile(at('web/firebase-config.js'))).digest('hex').slice(0, 12);
+const hash = createHash('sha256').update(page).update(accessJs).update(await readFile(at('web/native.js'))).update(await readFile(at('web/platform.js'))).update(await readFile(at('web/account-storage.js'))).update(await readFile(at('web/firebase-config.js'))).digest('hex').slice(0, 12);
 const sw = await readFile(at('web/sw.js'), 'utf8');
 await writeFile(at('dist/sw.js'), sw.replace('__BUILD__', hash));
 await writeFile(at('dist/.nojekyll'), '');

@@ -10,6 +10,7 @@ const CONFIGURED=!!(CFG.apiKey&&!/^REPLACE/.test(CFG.apiKey)&&CFG.projectId);
 const SDK='https://www.gstatic.com/firebasejs/12.19.0/';
 const ALL_ITEMS=[['guitar','Guitar'],['ukulele','Ukulele'],['chess','Chess'],['words','Words'],['paintings','Paintings'],['read','Read music']];
 const MUSIC=['guitar','ukulele','read'];
+const NATIVE=window.fwNative||null;   // inside the Android app (native.js)
 const ITEMS_NOW=()=>window.FW_FULL===true?ALL_ITEMS:ALL_ITEMS.filter(([k])=>MUSIC.includes(k));
 window.FW_WEB=true;
 
@@ -101,6 +102,12 @@ window.fretwiseWordsSource={
 /* ---------- signing in and out ---------- */
 async function signIn(){
   const f=await ready; if(!f){ openDialog(); return; }
+  if(NATIVE){
+    // Google's own page doesn't open inside apps: the phone's account window gives a token for the same account
+    try{ const {idToken}=await NATIVE.ask('signIn'); await f.U.signInWithCredential(f.auth,f.U.GoogleAuthProvider.credential(idToken)); }
+    catch(e){ if(e.message!=='cancelled') toast('Sign-in didn’t work ('+(e.code||e.message)+').'); }
+    return;
+  }
   const p=new f.U.GoogleAuthProvider(); p.setCustomParameters({prompt:'select_account'});
   try{ await f.U.signInWithPopup(f.auth,p); }
   catch(e){
@@ -113,14 +120,17 @@ async function signOut(){
   // the words live in the account: take the copy out of this browser too
   try{ LOCAL.removeItem('fretwise.words.data'); }catch(e){}
   try{ const t=LOCAL.getItem('fretwise.pushToken'); if(t) await removeToken(t); }catch(e){}
+  if(NATIVE){ NATIVE.tell('signOut'); NATIVE.tell('remind',{plan:{on:false,hour:0,day:'',items:[],due:{}}}); }
   await F.U.signOut(F.auth); changeSession();
 }
+let pushLoaded=false;
 async function afterSignIn(u){
   try{ await F.D.setDoc(F.D.doc(F.db,'users',u.uid),{seen:Date.now()},{merge:true}); }catch(e){}
   if(!me()||me().uid!==u.uid) return;
   const app=window.fretwiseApp; if(app){ app.reconnect(); app.refreshWords().then(()=>app.wordsChanged()); }
-  const pushLoaded=await loadPush();
-  if(me()&&pushLoaded) refreshToken();
+  pushLoaded=await loadPush();
+  if(!me()||!pushLoaded) return;
+  if(NATIVE) tellPlan(); else refreshToken();
 }
 
 /* ---------- daily reminders (Firebase Cloud Messaging) ---------- */
@@ -130,6 +140,22 @@ let PUSH={hour:19,items:{guitar:true,ukulele:true,chess:true,words:true,painting
 // sections added later (Read music) start switched on for devices that saved their choices before
 async function loadPush(){ try{ const s=await F.D.getDoc(pushRef()); if(s.exists()){ const d=s.data(), items=Object.assign({},PUSH.items,d.items||{}); PUSH=Object.assign(PUSH,d); PUSH.items=items; } return true; }catch(e){ return false; } }
 const pushSupported=()=>'Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window;
+const remindersOn=()=>!LOCAL?false:NATIVE?NATIVE.reminders&&LOCAL.getItem('fretwise.pushEnabled')==='1':!!LOCAL.getItem('fretwise.pushToken')&&pushSupported()&&Notification.permission==='granted';
+// In the Android app the phone rings the reminder itself, from what the page tells it: the hour, today's
+// counts and the words due over the next week. Said again when something changes and when the app is left.
+let planSaid='';
+function tellPlan(){
+  const app=window.fretwiseApp; if(!NATIVE||!active||!app) return;
+  const on=!!me()&&LOCAL.getItem('fretwise.pushEnabled')==='1', plan={on,hour:PUSH.hour,day:'',items:[],due:{}};
+  if(on){
+    if(!pushLoaded) return;
+    const now=app.today(); plan.day=now.day;
+    plan.items=ITEMS_NOW().filter(([k])=>PUSH.items[k]).map(([k,name])=>({name,done:now.done(k),goal:now.goal(k)}));
+    if(ITEMS_NOW().some(([k])=>k==='words')&&PUSH.items.words) for(let i=0;i<7;i++){ const d=new Date(); d.setDate(d.getDate()+i); d.setHours(PUSH.hour,0,0,0); plan.due[app.dayKey(+d)]=app.wordsDue(+d); }
+  }
+  const t=JSON.stringify(plan); if(t===planSaid) return; planSaid=t; NATIVE.tell('remind',{plan});
+}
+if(NATIVE){ setInterval(tellPlan,30000); document.addEventListener('visibilitychange',()=>{ if(document.hidden) tellPlan(); }); }
 let messagingReady=null;
 async function messagingRuntime(){
   if(!messagingReady) messagingReady=(async()=>{
@@ -180,6 +206,11 @@ async function refreshToken(){
   }catch(e){}
 }
 async function enablePush(){
+  if(NATIVE){
+    try{ await NATIVE.ask('allowReminders'); NATIVE.reminders=true; LOCAL.setItem('fretwise.pushEnabled','1'); tellPlan(); say(`On. You’ll get a reminder at ${hh(PUSH.hour)} if you haven’t practised yet.`); }
+    catch(e){ say(e.message==='blocked'?'Notifications are blocked for Fretwise. Allow them in the phone’s Settings › Apps › Fretwise, then try again.':'Couldn’t turn reminders on: '+e.message); }
+    return renderDialog();
+  }
   if(!pushSupported()) return say('This browser can’t show notifications.');
   if(!CFG.vapidKey) return say('Reminders need the Web Push key (vapidKey) in firebase-config.js.');
   const perm=await Notification.requestPermission();
@@ -189,9 +220,10 @@ async function enablePush(){
   catch(e){ say('Couldn’t turn reminders on: '+((e&&e.message)||e)); }
   renderDialog();
 }
-async function disablePush(){ const t=LOCAL.getItem('fretwise.pushToken'); if(t) await removeToken(t); say('Reminders are off on this device.'); renderDialog(); }
-async function savePushSettings(){ try{ await F.D.setDoc(pushRef(),{hour:PUSH.hour,tz:tz(),items:PUSH.items,goal:10},{merge:true}); say('Saved.'); }catch(e){ say('Couldn’t save: '+(e.code||e.message)); } }
+async function disablePush(){ if(NATIVE){ LOCAL.setItem('fretwise.pushEnabled','0'); tellPlan(); say('Reminders are off on this device.'); return renderDialog(); } const t=LOCAL.getItem('fretwise.pushToken'); if(t) await removeToken(t); say('Reminders are off on this device.'); renderDialog(); }
+async function savePushSettings(){ tellPlan(); try{ await F.D.setDoc(pushRef(),{hour:PUSH.hour,tz:tz(),items:PUSH.items,goal:10},{merge:true}); say('Saved.'); }catch(e){ say('Couldn’t save: '+(e.code||e.message)); } }
 async function testNotification(){
+  if(NATIVE) return NATIVE.ask('testReminder').then(()=>say('Sent.'),()=>say('Turn reminders on first, so the phone lets Fretwise notify you.'));
   try{ const reg=await navigator.serviceWorker.ready; await reg.showNotification('Fretwise',{body:'Notifications work on this device.',icon:'icons/icon-192.png',badge:'icons/badge-96.png',tag:'fretwise-test'}); }
   catch(e){ say('This device couldn’t show a notification.'); }
 }
@@ -244,7 +276,7 @@ function openDialog(){
 }
 function renderDialog(){
   if(!dlg) return;
-  const u=me(), on=!!(LOCAL&&LOCAL.getItem('fretwise.pushToken'))&&pushSupported()&&Notification.permission==='granted';
+  const u=me(), on=remindersOn();
   let h='<div class="in">';
   if(!CONFIGURED){
     h+='<h2>Fretwise</h2><p class="muted">This copy isn’t connected to Firebase yet, so progress is saved in this browser only. Fill in firebase-config.js to add sign-in, sync and reminders.</p>';
