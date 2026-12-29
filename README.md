@@ -140,7 +140,7 @@ If an older installation stops receiving reminders, reload it, then check **Remi
 
 1. **Signing key, once.** On your computer run `android/make-key.sh`. It makes the key in `~/.fretwise-android`, puts it in the GitHub secrets `KEYSTORE_B64` and `KEYSTORE_PASSWORD`, and prints the SHA-1 for the next step. Keep a copy of that folder: without it a new version can't be installed over the old one.
 2. **Firebase, once.** Project settings → **Your apps → Add app → Android**: package name `it.fretwise.app`, and the SHA-1. Download `google-services.json` into `android/app/` and commit it (like `firebase-config.js`, it identifies the project and isn't secret). Without it the app opens, but sign-in and reminders don't work.
-3. **APK.** GitHub → **Actions → Android app → Run workflow**. The APK is in the run's **Artifacts**; open it on the phone and allow the installation.
+3. **APK.** GitHub → **Actions → Android app → Run workflow**. When it has passed its checks the APK appears in [Releases](https://github.com/RiccardoTancredi/Fretwise/releases/latest), the link to share: open it on the phone, download the `.apk` and allow the installation. A new one is needed only when `android/` changes.
 
 The same workflow opens the app on a virtual phone and checks the bridge, the voice, dark mode, the back button and opening offline. If the site is also installed on the phone from Chrome with reminders on, turn them off there, or each reminder arrives twice.
 

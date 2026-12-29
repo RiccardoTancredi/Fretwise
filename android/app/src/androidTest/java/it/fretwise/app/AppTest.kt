@@ -1,6 +1,7 @@
 package it.fretwise.app
 
 import android.graphics.Bitmap
+import android.speech.tts.TextToSpeech
 import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -39,7 +40,7 @@ class AppTest {
     }
 
     @Test fun aPhraseIsSaidToTheEnd() {
-        until("the phone's voices", "speechSynthesis.getVoices().length > 0")
+        logPhoneVoices()
         js("window.__end=0; const u=new SpeechSynthesisUtterance('hola'); u.lang='es-ES'; u.onend=()=>{ window.__end=1; }; speechSynthesis.speak(u)")
         until("the end of the phrase", "window.__end === 1")
         Log.i("AppTest", "voices: " + js("speechSynthesis.getVoices().map(v=>v.name+' '+v.lang).join(', ')"))
@@ -65,7 +66,7 @@ class AppTest {
     }
 
     @Test fun theBackButtonGoesUpThenLeaves() {
-        js("[...document.querySelectorAll('button')].find(b => /Guitar/.test(b.innerText)).click()")
+        js("[...document.querySelectorAll('button')].find(b => b.offsetHeight > 0 && /Guitar/.test(b.innerText)).click()")
         until("the guitar section", "!!(history.state && history.state.fwSection)")
         picture("guitar")
         back()
@@ -74,6 +75,19 @@ class AppTest {
         back()
         Thread.sleep(1500)
         assertTrue("still in front: ${app.state}", !app.state.isAtLeast(Lifecycle.State.RESUMED))
+    }
+
+    /** What this phone's speech engine offers, to understand a missing voice from the log. */
+    private fun logPhoneVoices() {
+        val ready = CountDownLatch(1)
+        var status = -9
+        val tts = TextToSpeech(phone.targetContext) { status = it; ready.countDown() }
+        ready.await(20, TimeUnit.SECONDS)
+        val all = runCatching { tts.voices }.getOrNull().orEmpty()
+        Log.i("AppTest", "speech engine ${tts.defaultEngine}, status $status, ${all.size} voices")
+        all.filter { it.locale.language in setOf("es", "fr", "ca", "it") }.take(12).forEach { Log.i("AppTest", "voice ${it.name} ${it.locale} network=${it.isNetworkConnectionRequired} ${it.features}") }
+        Log.i("AppTest", "setLanguage es-ES: ${tts.setLanguage(java.util.Locale.forLanguageTag("es-ES"))}")
+        tts.shutdown()
     }
 
     private fun back() { app.onActivity { it.onBackPressedDispatcher.onBackPressed() } }
