@@ -10,6 +10,7 @@ const CONFIGURED=!!(CFG.apiKey&&!/^REPLACE/.test(CFG.apiKey)&&CFG.projectId);
 const SDK='https://www.gstatic.com/firebasejs/12.19.0/';
 const ALL_ITEMS=[['guitar','Guitar'],['ukulele','Ukulele'],['chess','Chess'],['words','Words'],['paintings','Paintings'],['read','Read music']];
 const MUSIC=['guitar','ukulele','read'];
+const NATIVE=window.fwNative||null;   // inside the Android app (native.js)
 const ITEMS_NOW=()=>window.FW_FULL===true?ALL_ITEMS:ALL_ITEMS.filter(([k])=>MUSIC.includes(k));
 window.FW_WEB=true;
 
@@ -101,6 +102,12 @@ window.fretwiseWordsSource={
 /* ---------- signing in and out ---------- */
 async function signIn(){
   const f=await ready; if(!f){ openDialog(); return; }
+  if(NATIVE){
+    // Google's own page doesn't open inside apps: the phone's account window gives a token for the same account
+    try{ const {idToken}=await NATIVE.ask('signIn'); await f.U.signInWithCredential(f.auth,f.U.GoogleAuthProvider.credential(idToken)); }
+    catch(e){ if(e.message!=='cancelled') toast('Sign-in didn’t work ('+(e.code||e.message)+').'); }
+    return;
+  }
   const p=new f.U.GoogleAuthProvider(); p.setCustomParameters({prompt:'select_account'});
   try{ await f.U.signInWithPopup(f.auth,p); }
   catch(e){
@@ -113,6 +120,7 @@ async function signOut(){
   // the words live in the account: take the copy out of this browser too
   try{ LOCAL.removeItem('fretwise.words.data'); }catch(e){}
   try{ const t=LOCAL.getItem('fretwise.pushToken'); if(t) await removeToken(t); }catch(e){}
+  if(NATIVE) NATIVE.tell('signOut');
   await F.U.signOut(F.auth); changeSession();
 }
 async function afterSignIn(u){
@@ -129,7 +137,8 @@ const tz=()=>{ try{ return Intl.DateTimeFormat().resolvedOptions().timeZone||'Eu
 let PUSH={hour:19,items:{guitar:true,ukulele:true,chess:true,words:true,paintings:false,read:true},tokens:{}};
 // sections added later (Read music) start switched on for devices that saved their choices before
 async function loadPush(){ try{ const s=await F.D.getDoc(pushRef()); if(s.exists()){ const d=s.data(), items=Object.assign({},PUSH.items,d.items||{}); PUSH=Object.assign(PUSH,d); PUSH.items=items; } return true; }catch(e){ return false; } }
-const pushSupported=()=>'Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window;
+const pushSupported=()=>!!NATIVE||('Notification' in window&&'serviceWorker' in navigator&&'PushManager' in window);
+const pushAllowed=()=>NATIVE?NATIVE.reminders:Notification.permission==='granted';
 let messagingReady=null;
 async function messagingRuntime(){
   if(!messagingReady) messagingReady=(async()=>{
@@ -149,12 +158,13 @@ async function messagingRuntime(){
   return messagingReady;
 }
 async function getToken(){
+  if(NATIVE) return (await NATIVE.ask('reminderToken')).token;
   const {M,messaging}=await messagingRuntime();
   const reg=await navigator.serviceWorker.ready;
   return M.getToken(messaging,{vapidKey:CFG.vapidKey,serviceWorkerRegistration:reg});
 }
 async function saveToken(token){
-  await F.D.setDoc(pushRef(),{hour:PUSH.hour,tz:tz(),items:PUSH.items,goal:10,tokens:{[token]:{t:Date.now(),ua:navigator.userAgent.slice(0,140)}}},{merge:true});
+  await F.D.setDoc(pushRef(),{hour:PUSH.hour,tz:tz(),items:PUSH.items,goal:10,tokens:{[token]:{t:Date.now(),ua:NATIVE?'Fretwise for Android '+NATIVE.version:navigator.userAgent.slice(0,140)}}},{merge:true});
   LOCAL.setItem('fretwise.pushToken',token);
   LOCAL.setItem('fretwise.pushEnabled','1');
 }
@@ -167,7 +177,7 @@ async function refreshToken(){
   try{
     const old=LOCAL.getItem('fretwise.pushToken'), enabled=LOCAL.getItem('fretwise.pushEnabled');
     if(enabled==='0') return;
-    if(!pushSupported()||Notification.permission!=='granted'||!CFG.vapidKey) return;
+    if(!pushSupported()||!pushAllowed()||!(NATIVE||CFG.vapidKey)) return;
     const t=await getToken();
     let legacy; try{ legacy=window.localStorage.getItem('fretwise.pushToken'); }catch(e){}
     // A legacy token proves prior consent only when registered to this same account.
@@ -180,6 +190,12 @@ async function refreshToken(){
   }catch(e){}
 }
 async function enablePush(){
+  if(NATIVE){
+    say('Turning reminders on…');
+    try{ const {token}=await NATIVE.ask('reminderToken',{ask:true}); NATIVE.reminders=true; await saveToken(token); say(`On. You’ll get a reminder at ${hh(PUSH.hour)} if you haven’t practised yet.`); }
+    catch(e){ say(e.message==='blocked'?'Notifications are blocked for Fretwise. Allow them in the phone’s Settings › Apps › Fretwise, then try again.':'Couldn’t turn reminders on: '+e.message); }
+    return renderDialog();
+  }
   if(!pushSupported()) return say('This browser can’t show notifications.');
   if(!CFG.vapidKey) return say('Reminders need the Web Push key (vapidKey) in firebase-config.js.');
   const perm=await Notification.requestPermission();
@@ -192,6 +208,7 @@ async function enablePush(){
 async function disablePush(){ const t=LOCAL.getItem('fretwise.pushToken'); if(t) await removeToken(t); say('Reminders are off on this device.'); renderDialog(); }
 async function savePushSettings(){ try{ await F.D.setDoc(pushRef(),{hour:PUSH.hour,tz:tz(),items:PUSH.items,goal:10},{merge:true}); say('Saved.'); }catch(e){ say('Couldn’t save: '+(e.code||e.message)); } }
 async function testNotification(){
+  if(NATIVE) return NATIVE.ask('testReminder').then(()=>say('Sent.'),()=>say('Turn reminders on first, so the phone lets Fretwise notify you.'));
   try{ const reg=await navigator.serviceWorker.ready; await reg.showNotification('Fretwise',{body:'Notifications work on this device.',icon:'icons/icon-192.png',badge:'icons/badge-96.png',tag:'fretwise-test'}); }
   catch(e){ say('This device couldn’t show a notification.'); }
 }
@@ -244,7 +261,7 @@ function openDialog(){
 }
 function renderDialog(){
   if(!dlg) return;
-  const u=me(), on=!!(LOCAL&&LOCAL.getItem('fretwise.pushToken'))&&pushSupported()&&Notification.permission==='granted';
+  const u=me(), on=!!(LOCAL&&LOCAL.getItem('fretwise.pushToken'))&&pushSupported()&&pushAllowed();
   let h='<div class="in">';
   if(!CONFIGURED){
     h+='<h2>Fretwise</h2><p class="muted">This copy isn’t connected to Firebase yet, so progress is saved in this browser only. Fill in firebase-config.js to add sign-in, sync and reminders.</p>';

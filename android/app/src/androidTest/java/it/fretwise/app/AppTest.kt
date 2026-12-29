@@ -1,0 +1,100 @@
+package it.fretwise.app
+
+import android.graphics.Bitmap
+import android.util.Log
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** The app on a real (virtual) phone, with the site built in the same run. */
+@RunWith(AndroidJUnit4::class)
+class AppTest {
+    private val phone = InstrumentationRegistry.getInstrumentation()
+    private lateinit var app: ActivityScenario<MainActivity>
+
+    @Before fun open() {
+        app = ActivityScenario.launch(MainActivity::class.java)
+        until("the home screen", "!!document.querySelector('.app') && !!window.fretwiseApp")
+    }
+
+    @After fun close() = app.close()
+
+    @Test fun theSiteTalksToThePhone() {
+        until("the bridge", "!!window.fwNative && fwNative.version !== ''")
+        assertEquals("true", js("fwNative.version.startsWith('1.0.')"))
+        picture("home")
+        // a question the app can't answer yet comes back as an error, not as silence
+        js("window.__e=''; fwNative.ask('nothing').catch(e=>{ window.__e=e.message; })")
+        until("an error for an unknown question", "window.__e === 'unknown question'")
+    }
+
+    @Test fun aPhraseIsSaidToTheEnd() {
+        js("window.__end=0; const u=new SpeechSynthesisUtterance('hola'); u.lang='es-ES'; u.onend=()=>{ window.__end=1; }; speechSynthesis.speak(u)")
+        until("the end of the phrase", "window.__end === 1")
+        Log.i("AppTest", "voices: " + js("speechSynthesis.getVoices().map(v=>v.name+' '+v.lang).join(', ')"))
+    }
+
+    @Test fun darkModeReachesThePage() {
+        try {
+            shell("cmd uimode night yes")
+            until("the dark page", "matchMedia('(prefers-color-scheme: dark)').matches")
+            assertEquals("\"rgb(16, 21, 27)\"", js("getComputedStyle(document.body).backgroundColor"))
+            picture("dark")
+        } finally {
+            shell("cmd uimode night no")
+        }
+        until("the light page", "!matchMedia('(prefers-color-scheme: dark)').matches")
+    }
+
+    @Test fun itOpensOffline() {
+        until("the copy kept on the phone", "navigator.serviceWorker.controller !== null || (window.__r || (window.__r = 1, setTimeout(() => location.reload(), 4000)), false)")
+        app.onActivity { it.web.settings.blockNetworkLoads = true }
+        js("window.__old = 1; location.reload()")
+        until("the page without a network", "!window.__old && !!window.fretwiseApp")
+    }
+
+    @Test fun theBackButtonGoesUpThenLeaves() {
+        js("[...document.querySelectorAll('button')].find(b => /Guitar/.test(b.innerText)).click()")
+        until("the guitar section", "history.length > 1")
+        picture("guitar")
+        app.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        Thread.sleep(800)
+        assertEquals(Lifecycle.State.RESUMED, app.state)
+    }
+
+    private fun js(code: String): String {
+        var out = ""
+        val done = CountDownLatch(1)
+        app.onActivity { it.web.evaluateJavascript(code) { v -> out = v.orEmpty(); done.countDown() } }
+        assertTrue("no answer from the page", done.await(20, TimeUnit.SECONDS))
+        return out
+    }
+
+    private fun until(what: String, test: String) {
+        val end = System.currentTimeMillis() + 60_000
+        while (System.currentTimeMillis() < end) {
+            if (js("(() => { try { return !!($test) } catch (e) { return false } })()") == "true") return
+            Thread.sleep(250)
+        }
+        picture("failed")
+        throw AssertionError("waited too long for $what")
+    }
+
+    private fun shell(command: String) = phone.uiAutomation.executeShellCommand(command).close()
+
+    private fun picture(name: String) {
+        Thread.sleep(1500)
+        val folder = File(phone.targetContext.getExternalFilesDir(null), "pictures").apply { mkdirs() }
+        File(folder, "$name.png").outputStream().use { phone.uiAutomation.takeScreenshot()?.compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+}

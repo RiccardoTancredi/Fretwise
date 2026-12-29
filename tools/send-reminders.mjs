@@ -56,7 +56,7 @@ for (const user of await db.collection('users').listDocuments()) {
 
   const result=await deliverToDevices({
     tokens,
-    send:token=>fcm.send({token,data:{title,body,url:APP_URL},webpush:{headers:{Urgency:'high',TTL:'21600'}}}),
+    send:token=>fcm.send({token,data:{title,body,url:APP_URL},webpush:{headers:{Urgency:'high',TTL:'21600'}},android:{priority:'high',ttl:21600e3}}),
     remove:token=>state.doc('push').update(new FieldPath('tokens',token),FieldValue.delete()),
   });
   sent+=result.sent; failed+=result.failed;

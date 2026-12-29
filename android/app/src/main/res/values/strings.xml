@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Fretwise</string>
+    <string name="offline">Fretwise needs a connection the first time you open it. After that it works offline too.</string>
+    <string name="retry">Try again</string>
+    <string name="reminder_channel">Daily reminder</string>
+    <string name="reminder_test">Notifications work on this device.</string>
+    <!-- The site's own Google client: sign-in here gives the same account as on the web. Not a secret. -->
+    <string name="web_client_id" translatable="false">473037965466-9ps96vsd4rud1dkjdgvadccj5ut8d4md.apps.googleusercontent.com</string>
+</resources>
