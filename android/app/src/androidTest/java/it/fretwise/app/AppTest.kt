@@ -1,6 +1,7 @@
 package it.fretwise.app
 
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
@@ -13,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -120,7 +122,8 @@ class AppTest {
         shell("cmd statusbar collapse")
         js("fwNative.tell('remind', {plan: {on: false, hour: 0, day: '', items: [], due: {}}})")
         Thread.sleep(1500)
-        assertTrue("the alarm is still set", !output("dumpsys alarm").substringBefore("Alarm Stats").contains("tag=*walarm*:" + Reminders.RING))
+        assertNull("the alarm is still set", PendingIntent.getBroadcast(phone.targetContext, 0,
+            Intent(phone.targetContext, ReminderReceiver::class.java).setAction(Reminders.RING), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE))
     }
 
     private fun tap(selector: String) {

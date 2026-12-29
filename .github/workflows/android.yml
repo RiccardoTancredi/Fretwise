@@ -61,8 +61,20 @@ jobs:
           retention-days: 90
 
   phone:
+    name: phone (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    # on a work branch a failed try shouldn't send an email; on main it stops the release
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # the tests, on the copy of the site built here; and the final, shrunk APK, on the live site
+        include:
+          - part: tests
+            build: assembleDebug assembleDebugAndroidTest -Psite=http://localhost:8765/
+          - part: shrunk
+            build: assembleRelease
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -78,7 +90,7 @@ jobs:
       - name: Build the site and the app
         run: |
           node tools/build.mjs
-          gradle -p android assembleDebug assembleDebugAndroidTest assembleRelease -Psite=http://localhost:8765/ --no-daemon
+          gradle -p android ${{ matrix.build }} --no-daemon
       - name: Let the emulator use the machine's virtualisation
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -92,11 +104,11 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash android/try-on-phone.sh
+          script: bash android/try-on-phone.sh ${{ matrix.part }}
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: phone-pictures-${{ github.run_number }}
+          name: phone-pictures-${{ matrix.part }}-${{ github.run_number }}
           path: phone-pictures/
           if-no-files-found: ignore
           retention-days: 14

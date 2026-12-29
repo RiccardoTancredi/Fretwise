@@ -40,7 +40,10 @@ object Reminders {
         val ring = PendingIntent.getBroadcast(context, 0, Intent(context, ReminderReceiver::class.java).setAction(RING),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val plan = plan(context)
-        if (plan == null || !plan.on) return alarms.cancel(ring)
+        if (plan == null || !plan.on) {
+            alarms.cancel(ring)
+            return ring.cancel()
+        }
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, plan.next(ZonedDateTime.now()).toInstant().toEpochMilli(), ring)
     }
 
