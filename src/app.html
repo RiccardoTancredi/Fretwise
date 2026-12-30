@@ -760,8 +760,7 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 /* Read music */
 .rstaff{display:block;width:100%;height:auto;color:var(--ink)}
 .rcard .rstaff{max-width:620px;max-height:clamp(120px,25vh,250px);margin:0 auto}
-/* after an answer: the answers that don't matter any more make room for what comes out, and what goes on to the next
-   question sits in a strip of its own at the foot of the screen (or of the card, when it all fits) */
+/* after an answer: what goes on to the next question sits in a strip of its own at the foot of the screen (or of the card, when it all fits) */
 .nextbar{position:sticky;bottom:0;z-index:2;background:var(--surface);padding:10px 0 calc(10px + env(safe-area-inset-bottom));margin-bottom:-10px;box-shadow:0 -10px 10px -4px var(--surface)}
 .nextbar .btn{min-height:50px}.nextbar .btn.primary{min-width:140px}
 .rcard{scroll-margin-top:10px}
@@ -769,7 +768,7 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .rcard .nextbar .btn{width:100%;max-width:360px}
 .rcard .vjudge{position:sticky;bottom:0;z-index:2;background:var(--surface-2)}
 .rcard.vtap{overflow:clip}
-.opts.done li:has(.dim),.popts.done li:has(.dim),.rcard:has(.nextbar) .ropt:not(.good):not(.bad){display:none}
+.rcard:has(.nextbar) .ropts .ropt:not(.good):not(.bad){display:none}
 .rcard:has(.nextbar) .ropts{display:flex;justify-content:center}
 .rcard:has(.nextbar):has(.rbad) .ropts{display:none} /* Yours and Right, to play, already name both */
 .rcard:has(.nextbar) .ropts .ropt{flex:0 1 160px}
@@ -13345,18 +13344,20 @@ function rmStatsHtml(){
     return `<div class="totals"><b>${label}</b>: ${items.length} cards in training · ${seen} practised · ${mastered} mastered · ${rmDueCount(mode)} due now</div>`; };
   return `<h2>Your cards</h2>${line('read','Reading')}${line('ear','Ear training')}<div class="hint" style="margin-top:6px">${readDoc?'Progress saved to your account':'Progress saved in this browser'}. The reading cards come from your Anki decks, drawn and played here.</div>`;
 }
-// After an answer. was: how tall the question was; the answered one is never shorter, so the buttons under it stay where
-// they were. Then, once: up to the question's top when that has gone off the screen, or down just enough to read what
-// came out when the strip with Next hides it. Otherwise the page stays put
-const shownGap=new WeakMap();
-function keepInView(key,box,was){
-  const bar=box&&box.querySelector('.nextbar,.vjudge'); if(!key||!bar) return; const first=!shownGap.has(key);
-  if(first) shownGap.set(key,Math.max(0,was-box.offsetHeight));
-  const gap=shownGap.get(key); if(gap) bar.style.marginTop=gap+(parseFloat(getComputedStyle(bar).marginTop)||0)+'px';
-  if(!first) return;
-  const top=box.getBoundingClientRect().top-10; let o=bar.previousElementSibling; while(o&&!o.offsetHeight) o=o.previousElementSibling;
-  const under=o?o.getBoundingClientRect().bottom+8-Math.min(bar.getBoundingClientRect().top,innerHeight-bar.offsetHeight):0;
-  if(top<-10) scrollBy(0,top); else if(under>0) scrollBy(0,Math.min(under,Math.max(0,top)));
+// After an answer, once: up to the question's top when that has gone off the screen; then, if the strip with Next hides
+// what came out, the answers that don't matter any more give it their room, the last one first and only as many as it
+// takes; what still doesn't fit is scrolled to. Otherwise nothing moves and every answer stays
+const shownLess=new WeakMap();
+function keepInView(key,box){
+  const bar=box&&box.querySelector('.nextbar,.vjudge'); if(!key||!bar) return;
+  const spare=[...box.querySelectorAll('.opts li:has(.dim),.popts li:has(.dim),.rqopts .ropt:not(.good):not(.bad)')], hide=()=>{ spare.pop().style.display='none'; };
+  if(shownLess.has(key)){ for(let n=shownLess.get(key);n>0&&spare.length;n--) hide(); return; }
+  const top=()=>box.getBoundingClientRect().top-10; if(top()<-10) scrollBy(0,top());
+  let o=bar.previousElementSibling, n=0; while(o&&!o.offsetHeight) o=o.previousElementSibling;
+  const under=()=>o?o.getBoundingClientRect().bottom+8-Math.min(bar.getBoundingClientRect().top,innerHeight-bar.offsetHeight):0;
+  while(under()>0&&spare.length){ hide(); n++; }
+  shownLess.set(key,n);
+  if(under()>0) scrollBy(0,Math.min(under(),Math.max(0,top())));
 }
 function renderRead(){
   if(view!=='read') return;
@@ -13371,12 +13372,12 @@ function renderRead(){
   else if(RMV&&RMV.tab==='sets'){ $('rmprompt').textContent='Cards'; h=rmSetsHtml(); }
   else if(RMV&&RMV.tab==='hist'){ $('rmprompt').textContent='History'; h=rmHistHtml(); }
   else{ $('rmprompt').innerHTML=RM_ICON.note+' Read music'; if(!RT||rmItems().indexOf(RT.k)<0&&RT.phase!=='shown') rmNew(); h=rmTrainHtml(); }
-  const card=document.querySelector('#rmbody .rcard'), was=card?card.offsetHeight:0, y=scrollY, body=$('rmbody');
+  const card=document.querySelector('#rmbody .rcard'), y=scrollY, body=$('rmbody');
   body.style.minHeight=''; body.innerHTML=h; $('rmsettings').innerHTML=rmSettingsHtml(); $('rmstats').innerHTML=rmStatsHtml();
   if(!RMV){ const c=document.querySelector('[data-rmtap]'); if(c) c.focus({preventScroll:true}); }
   // the next question is shorter: at the end of the page that would pull the page down under it, so the room is kept
   if(!RMV&&card&&scrollY<y){ body.style.minHeight=y+innerHeight-scrollY-body.getBoundingClientRect().top+'px'; scrollTo(0,y); }
-  if(!RMV&&RT&&RT.phase==='shown') keepInView(RT,document.querySelector('#rmbody .rcard'),was);
+  if(!RMV&&RT&&RT.phase==='shown') keepInView(RT,document.querySelector('#rmbody .rcard'));
   // an ear card plays as soon as it shows
   if(!RMV&&RT&&RT.fresh&&RT.phase==='ask'&&!(RM_CELEBRATE||rmToday()>=rmGoal()&&RM_CONT!==romeDay())){ RT.fresh=false; const ex=RT.ex; setTimeout(()=>{ if(view==='read'&&!RMV&&RT&&RT.ex===ex) rmEarPlay(ex); },300); }
 }
@@ -13573,14 +13574,14 @@ function renderWords(){
     pr.textContent=q.dir==='w2d'?'What does this word mean?':'Which word has this meaning?';
     sc.textContent='';
     h+=`<article class="wcard q">${q.pick?wStar(sesLang(WSN,q.id),q.id):''}${WSN.mix?`<div class="wsrc">${LANGS.find(l=>l.id===sesLang(WSN,q.id)).name}</div>`:''}${q.dir==='w2d'?`<div class="ww">${esc(r.w)}</div>`:`<div class="wd big">${rich(r.d)}</div>`}</article>`;
-    h+=`<ol class="opts${q.pick?' done':''}">${q.opts.map((id,k)=>{ const o=map.get(id); let c='opt'; if(q.pick){ if(id===q.id) c+=' ok'; else if(id===q.pick) c+=' bad'; else c+=' dim'; }
+    h+=`<ol class="opts">${q.opts.map((id,k)=>{ const o=map.get(id); let c='opt'; if(q.pick){ if(id===q.id) c+=' ok'; else if(id===q.pick) c+=' bad'; else c+=' dim'; }
       return `<li><button type="button" class="${c}" data-opt="${id}" ${q.pick?'disabled':''}><kbd>${k+1}</kbd><span>${q.dir==='w2d'?esc(plain(o.d)):esc(o.w)}</span></button></li>`; }).join('')}</ol>`;
     if(q.pick&&r.e) h+=`<div class="we">${rich(r.e)}</div>`;
     if(q.pick) h+=`<div class="actions nextbar"><span class="feedback ${q.pick===q.id?'good':'bad'}">${q.pick===q.id?'Correct.':`Not quite: it’s “${esc(q.dir==='w2d'?plain(r.d):r.w)}”.`}</span><span class="spacer"></span><button type="button" class="btn primary" data-wact="nextq">${WSN.qi+1>=WSN.queue.length?'Finish':'Next'}</button></div>`;
     else h+=`<div class="actions"><button type="button" class="btn quiet" data-wact="quit">Stop</button><span class="spacer"></span><span class="hint">Keys 1–5 choose an answer</span></div>`;
   }
-  const was=el.offsetHeight; el.innerHTML=h;
-  if(!WV&&WSN&&WSN.phase==='quiz'&&(WSN.q.pick||WSN.q.shown)) keepInView(WSN.q,el,was);
+  el.innerHTML=h;
+  if(!WV&&WSN&&WSN.phase==='quiz'&&(WSN.q.pick||WSN.q.shown)) keepInView(WSN.q,el);
   wStoreSession();
   renderWordsSide();
 }
@@ -14390,7 +14391,7 @@ function renderPaint(){
     h+=`<figure class="pframe round" style="margin:0"><span class="ploading">Loading the picture…</span><img class="wait" src="${esc(x.thumb)}" data-big="${esc(pBig(x))}" alt="${it.pick!=null?esc(x.title+' by '+x.artist):'A painting to identify'}" decoding="async"></figure>`;
     if(it.kind==='title'&&it.pick==null) h+=`<div class="hint">By ${esc(x.artist)}${x.year?`, ${x.year}`:''}</div>`;
     if((it.kind==='year'||it.kind==='museum'||it.kind==='movement')&&it.pick==null) h+=`<div class="hint">${esc(x.title)}, by ${esc(x.artist)}${it.kind==='museum'&&x.year?`, ${x.year}`:''}</div>`;
-    h+=`<ol class="popts${it.pick!=null?' done':''}">${it.opts.map((o,k)=>{ let c='opt'; if(it.pick!=null){ if(o===ans) c+=' ok'; else if(k===it.pick) c+=' bad'; else c+=' dim'; }
+    h+=`<ol class="popts">${it.opts.map((o,k)=>{ let c='opt'; if(it.pick!=null){ if(o===ans) c+=' ok'; else if(k===it.pick) c+=' bad'; else c+=' dim'; }
       return `<li><button type="button" class="${c}" data-popt="${k}" ${it.pick!=null?'disabled':''}><kbd>${k+1}</kbd><span>${esc(o)}</span></button></li>`; }).join('')}</ol>`;
     if(it.pick!=null){
       h+=pCaption(x);
@@ -14399,11 +14400,11 @@ function renderPaint(){
     else h+=`<div class="actions"><button type="button" class="btn quiet" data-pact="quit">Stop</button><span class="spacer"></span><button type="button" class="btn quiet" data-pact="skip">Skip</button></div>`;
   }
   // the answer keeps the picture that is already there: a new copy would blink
-  const old=el.querySelector('.pframe.round'), was=old&&old.querySelector('img'), tall=el.offsetHeight;
+  const old=el.querySelector('.pframe.round'), was=old&&old.querySelector('img');
   el.innerHTML=h;
   let img=el.querySelector('.pframe img');
   if(was&&img&&!was.classList.contains('wait')&&was.getAttribute('src')===img.getAttribute('src')&&img.closest('.round')){ was.alt=img.alt; img.closest('.pframe').replaceWith(old); img=null; }
-  if(!PG&&PSN&&PSN.phase!=='done'&&PSN.items[PSN.i].pick!=null) keepInView(PSN.items[PSN.i],el,tall);
+  if(!PG&&PSN&&PSN.phase!=='done'&&PSN.items[PSN.i].pick!=null) keepInView(PSN.items[PSN.i],el);
   if(img){
     const shown=()=>{ img.classList.remove('wait'); const l=el.querySelector('.ploading'); if(l) l.remove(); };
     if(img.complete&&img.naturalWidth) shown();
