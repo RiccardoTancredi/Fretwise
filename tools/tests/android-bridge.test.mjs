@@ -12,10 +12,10 @@ function page(phone) {
   const port = { postMessage(t) { const m = JSON.parse(t); asked.push(m); const a = phone(m); if (a && m.id) queueMicrotask(() => port.onmessage({ data: JSON.stringify({ id: m.id, ...a }) })); } };
   const window = phone ? { FretwiseNative: port, FretwiseNight: false, nights: 0, dispatchEvent(e) { if (e.type === 'fwnight') this.nights++; } } : {};
   const body = { bg: 'rgb(237, 240, 243)' };
-  const document = { body, documentElement: {}, hidden: false, addEventListener: (k, f) => { events[k] = f; } };
-  let onTheme;
-  vm.runInNewContext(code, { window, document, Event, getComputedStyle: () => ({ backgroundColor: body.bg }), matchMedia: () => ({ addEventListener() {} }), MutationObserver: class { constructor(f) { onTheme = f; } observe() {} } });
-  return { window, asked, events, body, theme: () => onTheme(), send: m => port.onmessage({ data: JSON.stringify(m) }) };
+  const home = {}, document = { body, documentElement: {}, hidden: false, querySelector: () => null, getElementById: id => id === 'home' ? home : null, addEventListener: (k, f) => { events[k] = f; } };
+  const watch = new Map(), later = [];
+  vm.runInNewContext(code, { window, document, Event, getComputedStyle: () => ({ backgroundColor: body.bg }), matchMedia: () => ({ addEventListener() {} }), requestAnimationFrame: f => f(), setTimeout: f => later.push(f), clearTimeout: () => { later.length = 0; }, MutationObserver: class { constructor(f) { this.f = f; } observe(el) { watch.set(el, this.f); } } });
+  return { window, asked, events, body, document, theme: () => watch.get(document.documentElement)(), homeChanged: () => watch.get(home)(), rest: () => later.splice(0).forEach(f => f()), send: m => port.onmessage({ data: JSON.stringify(m) }) };
 }
 const phone = m => m.do === 'hello' ? { version: '1.0.7', reminders: true }
   : m.do === 'voices' ? { voices: [{ id: 'es-es-x-a', lang: 'es-ES', country: 'Spain' }, { id: 'es-es-x-b', lang: 'es-ES', country: 'Spain' }, { id: 'fr-fr-x-a', lang: 'fr-FR', country: 'France' }] }
@@ -48,6 +48,17 @@ test('the phone’s dark mode reaches the page, once per change', async () => {
   const p = page(phone); assert.equal(p.window.fwNative.dark, false); await tick();
   p.send({ event: 'night', dark: true }); p.send({ event: 'night', dark: true });
   assert.equal(p.window.fwNative.dark, true); assert.equal(p.window.nights, 1);
+});
+
+test('the app hears when the home screen is drawn, and when it can keep its picture', () => {
+  const p = page(phone), told = () => p.asked.filter(m => m.do === 'home' || m.do === 'picture').map(m => m.do + (m.until || ''));
+  p.events.DOMContentLoaded(); p.rest(); assert.deepEqual(told(), []);
+  let at = true; p.window.fretwiseApp = { atHome: () => at, lookUntil: () => 5 };
+  p.homeChanged(); p.homeChanged(); assert.deepEqual(told(), ['home']);
+  p.rest(); assert.deepEqual(told(), ['home', 'picture5']);
+  p.homeChanged(); at = false; p.rest(); p.homeChanged(); p.rest(); assert.deepEqual(told(), ['home', 'picture5']);
+  at = true; p.window.scrollY = 90; p.homeChanged(); p.rest(); assert.equal(told().length, 2);
+  p.window.scrollY = 0; p.document.querySelector = () => ({}); p.homeChanged(); p.rest(); assert.equal(told().length, 2);
 });
 
 test('the phone’s bars follow the page, once per change', () => {

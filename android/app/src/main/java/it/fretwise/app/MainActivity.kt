@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -30,12 +31,14 @@ import androidx.core.graphics.toColorInt
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 
 /**
  * The site, full screen. It comes from the web, so an update there reaches the app by itself; after the first
- * visit its service worker keeps it on the phone and it opens offline too. [Bridge] gives it what a page can't do.
+ * visit its service worker keeps it on the phone and it opens offline too. [Bridge] gives it what a page can't do,
+ * and [LastHome] fills the moment before it is there.
  */
 class MainActivity : ComponentActivity() {
     private val site = Site(BuildConfig.SITE)
@@ -44,21 +47,22 @@ class MainActivity : ComponentActivity() {
     private lateinit var frame: FrameLayout
     private lateinit var offline: View
     private lateinit var bridge: Bridge
-    internal lateinit var web: WebView
+    private lateinit var lastHome: LastHome
+
+    /** Null for the first moment, while the picture of the last home screen goes up. */
+    internal var web: WebView? = null
         private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        bridge = Bridge(this, permissions, ::look)
-        web = siteView()
-        bridge.attach(web, site.origin)
         offline = offlineView()
         frame = FrameLayout(this).apply {
             setBackgroundColor(getColor(R.color.page))
-            addView(web)
             addView(offline)
         }
+        lastHome = LastHome(this, frame)
+        bridge = Bridge(this, permissions, ::look, onHome = { web?.let(lastHome::replace) }, onPicture = { until -> web?.let { lastHome.keep(it, until) } })
         // the page stays clear of the status bar, the gesture bar, the notch and the keyboard
         ViewCompat.setOnApplyWindowInsetsListener(frame) { v, insets ->
             val i = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
@@ -68,29 +72,47 @@ class MainActivity : ComponentActivity() {
         setContentView(frame)
         lastLook()
         // Back goes one screen up in the site, then leaves the app without closing it
-        onBackPressedDispatcher.addCallback(this) { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
-        web.loadUrl(site.start)
+        onBackPressedDispatcher.addCallback(this) { web?.takeIf { it.canGoBack() }?.goBack() ?: moveTaskToBack(true) }
+        // starting the browser holds everything up for a while: the picture gets on the screen first
+        if (lastHome.show()) afterFirstFrame(::openSite) else openSite()
+    }
+
+    /** Android shows the first frame only once this thread has said it is ready: a moment is left for that. */
+    private fun afterFirstFrame(then: () -> Unit) = frame.doOnPreDraw {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) frame.viewTreeObserver.registerFrameCommitCallback { frame.postDelayed(then, 30) }
+        frame.postDelayed(then, 300) // openSite works once, whichever comes first
+    }
+
+    private fun openSite() {
+        if (isDestroyed || web != null) return
+        val view = siteView()
+        web = view
+        bridge.attach(view, site.origin)
+        frame.addView(view, 0)
+        view.loadUrl(site.start)
     }
 
     override fun onResume() {
         super.onResume()
-        web.onResume()
+        web?.onResume()
     }
 
     override fun onPause() {
-        web.onPause()
+        web?.onPause()
         super.onPause()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        bridge.nightChanged(web, site.origin)
+        web?.let { bridge.nightChanged(it, site.origin) }
     }
 
     override fun onDestroy() {
         bridge.close()
-        frame.removeView(web)
-        web.destroy()
+        web?.let {
+            frame.removeView(it)
+            it.destroy()
+        }
         super.onDestroy()
     }
 
@@ -139,7 +161,7 @@ class MainActivity : ComponentActivity() {
         })
         addView(Button(context).apply {
             setText(R.string.retry)
-            setOnClickListener { web.loadUrl(site.start) }
+            setOnClickListener { web?.loadUrl(site.start) }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = gap })
     }
 
@@ -159,7 +181,10 @@ class MainActivity : ComponentActivity() {
             if (request.isForMainFrame) failed = true
         }
 
-        override fun onPageFinished(view: WebView, url: String) { offline.isVisible = failed }
+        override fun onPageFinished(view: WebView, url: String) {
+            offline.isVisible = failed
+            if (failed) lastHome.clear()
+        }
 
         /** The phone took back the page's memory: start it again instead of closing the app. */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

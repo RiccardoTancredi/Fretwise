@@ -15139,6 +15139,7 @@ document.addEventListener('keydown',e=>{
 // hooks for the web app's sign-in layer (absent inside Claude)
 window.fretwiseApp={
   atHome:()=>view==='home',
+  lookUntil:()=>themeNow()==='sun'?sunNow(Date.now()).next:0,   // when the colours change by themselves
   lichess:{ state:liState, connect(){ liError=''; return liConnect(); }, signOut(){ liError=''; return liDisconnect(); } },
   reconnect:connectRuns,
   wordsChanged(){ if(view==='words') renderWords(); else if(view==='home') renderHome(); },

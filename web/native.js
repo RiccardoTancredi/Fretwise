@@ -50,12 +50,23 @@ ask('voices',{langs:LANGS}).then(m=>{
 const hex=c=>{ const p=(c.match(/[\d.]+/g)||[]).slice(0,3); return p.length===3?'#'+p.map(x=>Math.round(+x).toString(16).padStart(2,'0')).join(''):''; };
 let shown='';
 function look(){
-  const background=hex(getComputedStyle(document.body).backgroundColor); if(!background||background===shown) return; shown=background;
+  const background=hex(getComputedStyle(document.body).backgroundColor); if(!background||background===shown) return; shown=background; home();
   const [r,g,b]=[1,3,5].map(i=>parseInt(background.slice(i,i+2),16));
   tell('look',{background,dark:.3*r+.59*g+.11*b<128});
 }
+/* ---------- the home screen: drawn, and later standing still, so the app can keep its picture for the next opening ---------- */
+let drawn=false, still=0;
+function home(){
+  const app=window.fretwiseApp; if(!app||!app.atHome()) return;
+  if(!drawn){ drawn=true; requestAnimationFrame(()=>requestAnimationFrame(()=>tell('home'))); }
+  clearTimeout(still); still=setTimeout(()=>{
+    if(app.atHome()&&!document.hidden&&!window.scrollY&&!document.querySelector('dialog[open],.fw-toast')) tell('picture',{until:app.lookUntil()});
+  },1000);
+}
 document.addEventListener('DOMContentLoaded',()=>{
   look();
+  for(const id of ['home','acct']){ const el=document.getElementById(id); if(el) new MutationObserver(home).observe(el,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class']}); }
+  document.addEventListener('scroll',home,{passive:true}); home();
   new MutationObserver(look).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',look);
 });

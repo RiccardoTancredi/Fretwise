@@ -24,6 +24,8 @@ class Bridge(
     private val activity: ComponentActivity,
     private val permissions: Permissions,
     private val onLook: (background: String, dark: Boolean) -> Unit,
+    private val onHome: () -> Unit,
+    private val onPicture: (until: Long) -> Unit,
 ) : WebViewCompat.WebMessageListener {
     private var page: JavaScriptReplyProxy? = null
     private var atStart: ScriptHandler? = null
@@ -82,6 +84,9 @@ class Bridge(
             "hush" -> voice.hush()
 
             "look" -> onLook(ask.optString("background"), ask.optBoolean("dark"))
+            // the home screen is drawn; and later, it is standing still and can be kept as a picture
+            "home" -> onHome()
+            "picture" -> onPicture(ask.optLong("until"))
             else -> fail("unknown question")
         }
     }

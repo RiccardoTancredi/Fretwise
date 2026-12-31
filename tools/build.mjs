@@ -12,7 +12,10 @@ const app = await readFile(at('src/app.html'), 'utf8');
 const cut = app.indexOf('\n<div class="app">');
 if (cut < 0) throw new Error('src/app.html: could not find <div class="app">');
 const headPart = app.slice(0, cut).replace(/<meta name="claude:[^>]*>\n?/g, '');
-const bodyPart = app.slice(cut + 1);
+// the app's own code goes into a file of its own: the browser keeps it compiled, so later starts skip that work
+const body = app.slice(cut + 1), codeAt = body.lastIndexOf('\n<script>\n'), codeEnd = body.lastIndexOf('</script>');
+if (codeAt < 0 || codeEnd < codeAt || body.slice(codeEnd + 9).trim()) throw new Error('src/app.html: the app script should be the last thing in it');
+const code = body.slice(codeAt + 10, codeEnd), bodyPart = body.slice(0, codeAt) + '\n<script src="app.js?v=__BUILD__"></script>';
 
 const page = `<!doctype html>
 <html lang="en">
@@ -56,11 +59,12 @@ const accessJs = fullIds.length || process.env.CI
 await writeFile(at('dist/access.js'), accessJs);
 console.log(fullIds.length ? `full app for ${new Set(fullIds).size} accounts` : process.env.CI ? 'no Account IDs given: everyone sees the music sections only' : 'local build: every section shown');
 // a new service-worker version whenever anything it keeps changes, so phones pick up updates; the page carries it too
-const h = createHash('sha256').update(page).update(accessJs);
+const h = createHash('sha256').update(page).update(code).update(accessJs);
 for (const f of ['web/native.js', 'web/platform.js', 'web/account-storage.js', 'web/firebase-config.js', 'web/manifest.webmanifest', 'web/sw.js', 'data/puzzles.json', 'data/paintings.json']) if (await exists(f)) h.update(await readFile(at(f)));
 const hash = h.digest('hex').slice(0, 12);
-await writeFile(at('dist/index.html'), page.replace('<meta name="theme-color"', `<meta name="fretwise-version" content="${hash}">
+await writeFile(at('dist/index.html'), page.replace('app.js?v=__BUILD__', 'app.js?v=' + hash).replace('<meta name="theme-color"', `<meta name="fretwise-version" content="${hash}">
 <meta name="theme-color"`));
+await writeFile(at('dist/app.js'), code + `// fretwise ${hash}\n`);
 const sw = await readFile(at('web/sw.js'), 'utf8');
 await writeFile(at('dist/sw.js'), sw.replace('__BUILD__', hash));
 await writeFile(at('dist/.nojekyll'), '');
