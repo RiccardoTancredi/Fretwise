@@ -13358,20 +13358,15 @@ function rmStatsHtml(){
     return `<div class="totals"><b>${label}</b>: ${items.length} cards in training · ${seen} practised · ${mastered} mastered · ${rmDueCount(mode)} due now</div>`; };
   return `<h2>Your cards</h2>${line('read','Reading')}${line('ear','Ear training')}<div class="hint" style="margin-top:6px">${readDoc?'Progress saved to your account':'Progress saved in this browser'}. The reading cards come from your Anki decks, drawn and played here.</div>`;
 }
-// After an answer, once: up to the question's top when that has gone off the screen; then, if the strip with Next hides
-// what came out, the answers that don't matter any more give it their room, the last one first and only as many as it
-// takes; what still doesn't fit is scrolled to. Otherwise nothing moves and every answer stays
-const shownLess=new WeakMap();
+// After an answer no choice is taken away. Once: up to the question's top when that has gone off the screen, or
+// down to read what came out when the strip with Next hides it, as far as the question's top allows
+const placed=new WeakSet();
 function keepInView(key,box){
-  const bar=box&&box.querySelector('.nextbar,.vjudge'); if(!key||!bar) return;
-  const spare=[...box.querySelectorAll('.opts li:has(.dim),.popts li:has(.dim),.rqopts .ropt:not(.good):not(.bad)')], hide=()=>{ spare.pop().style.display='none'; };
-  if(shownLess.has(key)){ for(let n=shownLess.get(key);n>0&&spare.length;n--) hide(); return; }
+  const bar=box&&box.querySelector('.nextbar,.vjudge'); if(!key||!bar||placed.has(key)) return; placed.add(key);
   const top=()=>box.getBoundingClientRect().top-10; if(top()<-10) scrollBy(0,top());
-  let o=bar.previousElementSibling, n=0; while(o&&!o.offsetHeight) o=o.previousElementSibling;
-  const under=()=>o?o.getBoundingClientRect().bottom+8-Math.min(bar.getBoundingClientRect().top,innerHeight-bar.offsetHeight):0;
-  while(under()>0&&spare.length){ hide(); n++; }
-  shownLess.set(key,n);
-  if(under()>0) scrollBy(0,Math.min(under(),Math.max(0,top())));
+  let o=bar.previousElementSibling; while(o&&!o.offsetHeight) o=o.previousElementSibling;
+  const under=o?o.getBoundingClientRect().bottom+8-Math.min(bar.getBoundingClientRect().top,innerHeight-bar.offsetHeight):0;
+  if(under>0) scrollBy(0,Math.min(under,Math.max(0,top())));
 }
 function renderRead(){
   if(view!=='read') return;
@@ -14414,7 +14409,7 @@ function renderPaint(){
       return `<li><button type="button" class="${c}" data-popt="${k}" ${it.pick!=null?'disabled':''}><kbd>${k+1}</kbd><span>${esc(o)}</span></button></li>`; }).join('')}</ol>`;
     if(it.pick!=null){
       h+=pCaption(x);
-      h+=`<div class="actions nextbar"><span class="pcredit">Image: <a href="${commonsPage(x.image)}" target="_blank" rel="noopener">Wikimedia Commons</a></span><span class="spacer"></span><button type="button" class="btn primary" data-pact="next">${PSN.i+1>=PSN.items.length?'Finish':'Next painting'}</button></div>`;
+      h+=`<div class="pcredit">Image: <a href="${commonsPage(x.image)}" target="_blank" rel="noopener">Wikimedia Commons</a></div><div class="actions nextbar"><span class="spacer"></span><button type="button" class="btn primary" data-pact="next">${PSN.i+1>=PSN.items.length?'Finish':'Next painting'}</button></div>`;
     }
     else h+=`<div class="actions"><button type="button" class="btn quiet" data-pact="quit">Stop</button><span class="spacer"></span><button type="button" class="btn quiet" data-pact="skip">Skip</button></div>`;
   }
