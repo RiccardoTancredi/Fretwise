@@ -5,8 +5,11 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.webkit.ServiceWorkerController
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -101,7 +104,7 @@ class AppTest {
         until("the home screen again", "!(history.state && history.state.fwSection)")
         assertEquals(Lifecycle.State.RESUMED, app.state)
         back()
-        // the launcher, closed before the tap, may need a while to come back
+        // a slow virtual phone may take a while to show its own home screen
         val end = System.currentTimeMillis() + 30_000
         while (app.state.isAtLeast(Lifecycle.State.RESUMED) && System.currentTimeMillis() < end) Thread.sleep(500)
         assertTrue("still in front: ${app.state}", !app.state.isAtLeast(Lifecycle.State.RESUMED))
@@ -141,12 +144,16 @@ class AppTest {
     private fun tap(selector: String) {
         val (x, y) = js("(() => { const r = document.querySelector('$selector').getBoundingClientRect(); return (r.x + r.width / 2) * devicePixelRatio + ',' + (r.y + r.height / 2) * devicePixelRatio })()")
             .trim('"').split(",").map { it.toFloat() }
-        val corner = IntArray(2)
-        app.onActivity { it.web.getLocationOnScreen(corner) }
-        // on a slow virtual phone the launcher can hang, and its warning would catch the tap
-        output("am force-stop com.google.android.apps.nexuslauncher")
-        Thread.sleep(1000)
-        shell("input tap ${(corner[0] + x).toInt()} ${(corner[1] + y).toInt()}")
+        // given to the page itself, as a finger would: a warning of the phone's own can't get in the way
+        val down = SystemClock.uptimeMillis()
+        for ((action, after) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 80L)) {
+            Thread.sleep(after)
+            app.onActivity {
+                val touch = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+                it.web.dispatchTouchEvent(touch)
+                touch.recycle()
+            }
+        }
     }
 
     private fun output(command: String) =
