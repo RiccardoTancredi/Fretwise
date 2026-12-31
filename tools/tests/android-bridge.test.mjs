@@ -10,11 +10,11 @@ const tick = () => new Promise(r => setImmediate(r));
 function page(phone) {
   const asked = [], events = {};
   const port = { postMessage(t) { const m = JSON.parse(t); asked.push(m); const a = phone(m); if (a && m.id) queueMicrotask(() => port.onmessage({ data: JSON.stringify({ id: m.id, ...a }) })); } };
-  const window = phone ? { FretwiseNative: port } : {};
+  const window = phone ? { FretwiseNative: port, FretwiseNight: false, nights: 0, dispatchEvent(e) { if (e.type === 'fwnight') this.nights++; } } : {};
   const body = { bg: 'rgb(237, 240, 243)' };
   const document = { body, documentElement: {}, hidden: false, addEventListener: (k, f) => { events[k] = f; } };
   let onTheme;
-  vm.runInNewContext(code, { window, document, getComputedStyle: () => ({ backgroundColor: body.bg }), matchMedia: () => ({ addEventListener() {} }), MutationObserver: class { constructor(f) { onTheme = f; } observe() {} } });
+  vm.runInNewContext(code, { window, document, Event, getComputedStyle: () => ({ backgroundColor: body.bg }), matchMedia: () => ({ addEventListener() {} }), MutationObserver: class { constructor(f) { onTheme = f; } observe() {} } });
   return { window, asked, events, body, theme: () => onTheme(), send: m => port.onmessage({ data: JSON.stringify(m) }) };
 }
 const phone = m => m.do === 'hello' ? { version: '1.0.7', reminders: true }
@@ -42,6 +42,12 @@ test('a phrase cut short by the next one does not end the next one', async () =>
   assert.deepEqual(said.map(m => [m.text, m.voice, m.rate]), [['uno', 'es-es-x-b', .9], ['dos', 'es-es-x-b', .9]]);
   p.send({ event: 'said', said: said[0].said }); assert.equal(S.speaking, true);
   p.send({ event: 'said', said: said[1].said }); assert.equal(S.speaking, false); assert.deepEqual(ended, ['dos']);
+});
+
+test('the phone’s dark mode reaches the page, once per change', async () => {
+  const p = page(phone); assert.equal(p.window.fwNative.dark, false); await tick();
+  p.send({ event: 'night', dark: true }); p.send({ event: 'night', dark: true });
+  assert.equal(p.window.fwNative.dark, true); assert.equal(p.window.nights, 1);
 });
 
 test('the phone’s bars follow the page, once per change', () => {

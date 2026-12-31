@@ -2951,7 +2951,7 @@ function renderHome(){
   $('metaWords').textContent=wordsHomeMeta();
   if(PAINT_ON&&canOpen('paintings')){ $('pickPaintings').hidden=false; $('metaPaintings').textContent=paintHomeMeta(); }
   $('conjArt').innerHTML=`${V_CAT}<span>${V_FLAGS.es}${V_FLAGS.fr}${V_FLAGS.ca}</span>`;
-  { const due=Object.keys(V_LANGS).reduce((n,id)=>n+vLangStats(id).due,0); $('metaConj').textContent=`Español, Français, Català${due?` · ${due} forms due`:''}`; }
+  { const due=Object.keys(V_LANGS).reduce((n,id)=>n+vHomeDue(id),0); $('metaConj').textContent=`Español, Français, Català${due?` · ${due} forms due`:''}`; }
   $('readArt').innerHTML=rmStaffSvg('t',rmCard('c|0|maj7|0|t').ps,{label:'A chord on the staff'}); $('metaRead').textContent=readHomeMeta();
   renderToday();
 }
@@ -10591,6 +10591,19 @@ function vBuildItems(){
   return out;
 }
 const vDueCount=()=>vTally().due.length;
+// the same number for the home screen, from the practised forms alone: building the whole list there would hold
+// up every start of the app (a second on a phone)
+const V_BY_INF={};
+function vDueQuick(){
+  const c=V_TALLY[VL], now=Date.now(); if(c&&c.ver===V_VER&&c.min===Math.floor(now/60000)) return c.due.length;
+  const by=V_BY_INF[VL]||(V_BY_INF[VL]=new Map(VERBS.map(v=>[v.inf,v]))), ten=new Set(vTen()), pre=vKP(); let n=0;
+  for(const k in VB.p){
+    if(!(VB.p[k].due<=now)||(pre?k.indexOf(pre)!==0:k.indexOf(':')>=0)) continue;
+    const [inf,tid,p]=k.slice(pre.length).split('|'), v=by.get(inf);
+    if(v&&ten.has(tid)&&V_T[tid]&&vActive(v)&&!favOn(VB.foff,k)&&vPersonsOf(tid).indexOf(+p)>=0&&vForm(v,tid,+p)!=null) n++;
+  }
+  return n;
+}
 // next form, at random across verbs, tenses and persons: a missed one now and then, forms due, and new ones
 function vPick(){
   const items=vItems(); if(!items.length) return null;
@@ -11591,6 +11604,7 @@ function openConj(){
   if(window.innerWidth<920) $('vjSettingsPanel').open=false;
   VBV=null; renderConj(); scrollTo(0,0);
 }
+function vHomeDue(id){ const keep=VL; vUseLang(id); const n=vDueQuick(); vUseLang(keep); return n; }
 function vLangStats(id){ const keep=VL; vUseLang(id); const x={due:vDueCount(),n:VERBS.length}; vUseLang(keep); return x; }
 function vLangsHtml(){
   return `<div class="vlangs">${Object.values(V_LANGS).map(L=>{ const st=vLangStats(L.id);
@@ -13737,9 +13751,14 @@ function bump(k,n){
 // 'sun': light from sunrise to sunset, dark the rest of the day
 function applyTheme(t){
   const r=document.documentElement; clearTimeout(sunTimer);
-  if(t==='sun'){ const now=Date.now(), s=sunNow(now); r.dataset.theme=s.dark?'dark':'light'; sunTimer=setTimeout(()=>applyTheme(themeNow()),Math.min(Math.max(s.next-now+5000,60000),6*3600e3)); return; }
+  const keep=l=>{ try{ localStorage.setItem('fretwise.look',l); }catch(e){} };   // for the first moment of the next opening (platform.js)
+  if(t==='sun'){ const now=Date.now(), s=sunNow(now); r.dataset.theme=s.dark?'dark':'light'; keep(r.dataset.theme); sunTimer=setTimeout(()=>applyTheme(themeNow()),Math.min(Math.max(s.next-now+5000,60000),6*3600e3)); return; }
+  keep(t==='light'||t==='dark'?t:'');
+  // inside the Android app the phone itself says whether it is dark; elsewhere the browser does
+  const phone=window.fwNative&&window.fwNative.dark; if(t!=='light'&&t!=='dark'&&typeof phone==='boolean') t=phone?'dark':'light';
   if(t==='light'||t==='dark') r.dataset.theme=t; else delete r.dataset.theme;
 }
+window.addEventListener('fwnight',()=>{ if(themeNow()==='auto') applyTheme('auto'); });
 const themeNow=()=>ACT.theme||'auto';
 function setTheme(t){ ACT.theme=t; ACT.themeT=Date.now(); ACT.upd=Date.now(); applyTheme(t); actStore(); actDirty=true; pushAct(); if(t==='sun') sunLocate(true); }
 // sunrise and sunset for a day (the sunrise equation, to a minute or two): times in ms; a polar day or night has none
@@ -15119,6 +15138,7 @@ document.addEventListener('keydown',e=>{
 
 // hooks for the web app's sign-in layer (absent inside Claude)
 window.fretwiseApp={
+  atHome:()=>view==='home',
   lichess:{ state:liState, connect(){ liError=''; return liConnect(); }, signOut(){ liError=''; return liDisconnect(); } },
   reconnect:connectRuns,
   wordsChanged(){ if(view==='words') renderWords(); else if(view==='home') renderHome(); },

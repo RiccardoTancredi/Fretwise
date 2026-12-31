@@ -37,6 +37,7 @@ test('blocked browser storage remains usable in memory without touching another 
 async function platform(initialUid = 'owner', waitForAuth = Promise.resolve(), options = {}) {
   const disk = backend(), writes = [], listeners = [], removed = [], foreground = [], notifications = [], signedIn = [];
   if(options.legacy) disk.setItem('fretwise.pushToken',options.legacy);
+  if(options.last!==undefined) disk.setItem('fretwise.session',JSON.stringify({uid:options.last}));
   const seed=factory()(initialUid,disk);
   for(const [key,value] of Object.entries(options.local||{})) seed.setItem(key,value);
   let changeAuth, reloads = 0, resolveRead;
@@ -53,7 +54,7 @@ async function platform(initialUid = 'owner', waitForAuth = Promise.resolve(), o
     onSnapshot: (path, cb) => { listeners.push(cb); return () => {}; }
   };
   const U = {
-    getAuth: () => auth, getRedirectResult: async () => null,
+    getAuth: () => { if (options.native) throw new Error('the app needs no sign-in window'); return auth; }, initializeAuth: () => auth, getRedirectResult: async () => null,
     onAuthStateChanged: (_, cb) => { changeAuth = cb; queueMicrotask(() => cb(auth.currentUser)); },
     GoogleAuthProvider: { credential: t => 'google:' + t }, signInWithCredential: async (_, c) => { signedIn.push(c); },
     signOut: async () => { auth.currentUser = null; changeAuth(null); }
@@ -65,7 +66,7 @@ async function platform(initialUid = 'owner', waitForAuth = Promise.resolve(), o
     loadSDK: async name => name === 'firebase-app.js' ? { initializeApp: () => ({}) } : name === 'firebase-auth.js' ? U : name === 'firebase-messaging.js' ? M : D };
   if(options.pushSupport){
     context.Notification={permission:'granted'}; context.PushManager=function(){};
-    context.navigator.serviceWorker={ready:Promise.resolve({showNotification:async(title,config)=>notifications.push({title,config})})};
+    context.navigator.serviceWorker={addEventListener(){},ready:Promise.resolve({showNotification:async(title,config)=>notifications.push({title,config})})};
   }
   if(options.native){ const told=[], plans=[]; context.setInterval=()=>0; context.fwNative={version:'1.0.7',reminders:true,told,plans,tell:(w,m)=>{ told.push(w); if(m&&m.plan) plans.push(m.plan); },ask:async w=>{ told.push(w); const a=options.native[w]; if(a instanceof Error) throw a; return a||{}; }}; }
   context.window = context; context.self = context;
@@ -74,7 +75,7 @@ async function platform(initialUid = 'owner', waitForAuth = Promise.resolve(), o
   const code=platformCode.replace(/import\(SDK\+'([^']+)'\)/g,"loadSDK('$1')")
     .replace(/\}\)\(\);\s*$/, "window.testPush={refreshToken,removeToken,enablePush,signOut};})();");
   vm.runInContext(code, context);
-  return { context, signedIn, writes, listeners, removed, foreground, notifications, get reloads() { return reloads; },
+  return { context, disk, signedIn, writes, listeners, removed, foreground, notifications, get reloads() { return reloads; },
     async ready() { await context.fretwiseReady; await new Promise(r => setImmediate(r)); },
     switchTo(uid) { auth.currentUser = uid ? { uid } : null; changeAuth(auth.currentUser); },
     deferRead() { reads = new Promise(r => { resolveRead = r; }); return () => resolveRead({ exists: () => true, data: () => ({ private: true }) }); }
@@ -94,6 +95,25 @@ test('identity resolves before local state becomes available', async () => {
   settle(); await p.ready();
   assert.ok(p.context.fretwiseStorage);
   assert.equal(await (await p.context.claude.use('user')).id(), 'owner');
+});
+
+test('the last visit’s account opens at once, before Google answers', async () => {
+  let settle; const p = await platform('owner', new Promise(r => { settle = r; }), { last: 'owner', local: { progress: 'saved' } });
+  await p.context.fretwiseReady;
+  assert.equal(p.context.fretwiseStorage.getItem('progress'), 'saved');
+  assert.equal(p.context.fretwiseWordsSource.signedIn(), true);
+  let asked = false; const db = p.context.claude.use('db').then(d => { asked = true; return d; });
+  await new Promise(r => setImmediate(r)); assert.equal(asked, false); assert.equal(p.writes.length, 0);
+  settle(); assert.ok(await db); await p.ready();
+  assert.equal(p.reloads, 0); assert.ok(p.writes.length);
+});
+
+for (const [last, now] of [['owner', 'friend'], ['owner', null], [null, 'owner']]) test(`a page opened as ${last} reloads when the account turns out to be ${now}`, async () => {
+  const p = await platform(now, Promise.resolve(), { last }); await p.ready();
+  assert.equal(p.reloads, 1); assert.equal(p.writes.length, 0);
+  assert.equal(p.context.fretwiseStorage.getItem('progress'), null);
+  assert.equal(await p.context.claude.use('db'), null);
+  assert.deepEqual(JSON.parse(p.disk.getItem('fretwise.session')), { uid: now });
 });
 
 for (const next of ['friend', null]) test(`account transition to ${next} blocks old reads, writes and listeners before reload`, async () => {

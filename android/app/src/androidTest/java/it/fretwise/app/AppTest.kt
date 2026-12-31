@@ -55,13 +55,23 @@ class AppTest {
     @Test fun darkModeReachesThePage() {
         try {
             shell("cmd uimode night yes")
-            until("the dark page", "matchMedia('(prefers-color-scheme: dark)').matches")
+            until("the dark page", "document.documentElement.dataset.theme === 'dark'")
             assertEquals("\"rgb(16, 21, 27)\"", js("getComputedStyle(document.body).backgroundColor"))
+            // opened again while the phone is dark: known before the page's own scripts run
+            js("window.__old = 1; location.reload()")
+            until("the page again", "!window.__old && !!window.fretwiseApp")
+            assertEquals("true", js("window.FretwiseNight"))
+            assertEquals("\"dark\"", js("document.documentElement.dataset.theme"))
             picture("dark")
+            // a choice made in the site comes first
+            js("fretwiseApp.theme.set('light')")
+            assertEquals("\"light\"", js("document.documentElement.dataset.theme"))
+            js("fretwiseApp.theme.set('auto')")
+            assertEquals("\"dark\"", js("document.documentElement.dataset.theme"))
         } finally {
             shell("cmd uimode night no")
         }
-        until("the light page", "!matchMedia('(prefers-color-scheme: dark)').matches")
+        until("the light page", "document.documentElement.dataset.theme === 'light'")
     }
 
     @Test fun itOpensOffline() {
@@ -91,7 +101,9 @@ class AppTest {
         until("the home screen again", "!(history.state && history.state.fwSection)")
         assertEquals(Lifecycle.State.RESUMED, app.state)
         back()
-        Thread.sleep(1500)
+        // the launcher, closed before the tap, may need a while to come back
+        val end = System.currentTimeMillis() + 30_000
+        while (app.state.isAtLeast(Lifecycle.State.RESUMED) && System.currentTimeMillis() < end) Thread.sleep(500)
         assertTrue("still in front: ${app.state}", !app.state.isAtLeast(Lifecycle.State.RESUMED))
     }
 
@@ -131,6 +143,9 @@ class AppTest {
             .trim('"').split(",").map { it.toFloat() }
         val corner = IntArray(2)
         app.onActivity { it.web.getLocationOnScreen(corner) }
+        // on a slow virtual phone the launcher can hang, and its warning would catch the tap
+        output("am force-stop com.google.android.apps.nexuslauncher")
+        Thread.sleep(1000)
         shell("input tap ${(corner[0] + x).toInt()} ${(corner[1] + y).toInt()}")
     }
 

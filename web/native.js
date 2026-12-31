@@ -14,8 +14,12 @@ port.onmessage=e=>{
 const tell=(what,more)=>port.postMessage(JSON.stringify(Object.assign({do:what},more)));
 const ask=(what,more)=>new Promise((yes,no)=>{ waiting.set(++n,{yes,no}); tell(what,Object.assign({id:n},more)); });
 // reminders: whether the phone lets the app show notifications
-const N=window.fwNative={ask,tell,version:'',reminders:false};
-const hello=()=>ask('hello').then(m=>{ N.version=m.version; N.reminders=m.reminders; });
+// dark: whether the phone is in dark mode, known before the page is drawn (the browser inside the app doesn't
+// always report it to the page on its own)
+const N=window.fwNative={ask,tell,version:'',reminders:false,dark:window.FretwiseNight};
+const night=m=>{ if(typeof m.dark!=='boolean'||m.dark===N.dark) return; N.dark=m.dark; window.dispatchEvent(new Event('fwnight')); };
+heard.night=night;
+const hello=()=>ask('hello').then(m=>{ N.version=m.version; N.reminders=m.reminders; night(m); });
 hello();
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) hello(); });
 

@@ -1,11 +1,13 @@
 package it.fretwise.app
 
 import android.Manifest
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -14,8 +16,9 @@ import org.json.JSONObject
 
 /**
  * What the site can ask of the phone. It is the object `FretwiseNative` in the page, there only for the
- * site's own address. Questions are {id, do, …}, answers {id, …} or {id, error}; {event: "said", said} comes
- * unasked when a phrase ends. The other half is in web/native.js.
+ * site's own address. Questions are {id, do, …}, answers {id, …} or {id, error}. Two things come unasked:
+ * {event: "said", said} when a phrase ends and {event: "night", dark} when the phone's dark mode changes.
+ * The other half is in web/native.js.
  */
 class Bridge(
     private val activity: ComponentActivity,
@@ -23,12 +26,27 @@ class Bridge(
     private val onLook: (background: String, dark: Boolean) -> Unit,
 ) : WebViewCompat.WebMessageListener {
     private var page: JavaScriptReplyProxy? = null
+    private var atStart: ScriptHandler? = null
     private val google by lazy { GoogleSignIn(activity) }
     private val voice = Voice(activity) { said -> page?.postMessage(JSONObject().put("event", "said").put("said", said).toString()) }
 
     fun attach(web: WebView, origin: String) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))
             WebViewCompat.addWebMessageListener(web, NAME, setOf(origin), this)
+        nightAtStart(web, origin)
+    }
+
+    /** Dark mode went on or off while the app is open. */
+    fun nightChanged(web: WebView, origin: String) {
+        nightAtStart(web, origin)
+        page?.postMessage(JSONObject().put("event", "night").put("dark", activity.isNight).toString())
+    }
+
+    /** The page knows it before it draws anything. Some phones don't pass their dark mode on to pages inside apps. */
+    private fun nightAtStart(web: WebView, origin: String) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        atStart?.remove()
+        atStart = WebViewCompat.addDocumentStartJavaScript(web, "window.FretwiseNight = ${activity.isNight}", setOf(origin))
     }
 
     fun close() {
@@ -44,7 +62,7 @@ class Bridge(
         fun fail(why: String) = answer { put("error", why) }
 
         when (ask.optString("do")) {
-            "hello" -> answer { put("version", BuildConfig.VERSION_NAME).put("reminders", Reminders.allowed(activity)) }
+            "hello" -> answer { put("version", BuildConfig.VERSION_NAME).put("reminders", Reminders.allowed(activity)).put("dark", activity.isNight) }
 
             "signIn" -> google.start { token, error -> if (token != null) answer { put("idToken", token) } else fail(error ?: "unknown") }
             "signOut" -> { google.forget(); answer() }
@@ -72,3 +90,6 @@ class Bridge(
 
     private companion object { const val NAME = "FretwiseNative" }
 }
+
+/** Whether the phone is in dark mode, as every other app sees it. */
+val ComponentActivity.isNight get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

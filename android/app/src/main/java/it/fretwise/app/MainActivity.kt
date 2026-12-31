@@ -3,6 +3,7 @@ package it.fretwise.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -24,6 +25,7 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.edit
 import androidx.core.graphics.toColorInt
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -38,6 +40,7 @@ import androidx.core.view.updatePadding
 class MainActivity : ComponentActivity() {
     private val site = Site(BuildConfig.SITE)
     private val permissions = Permissions(this)
+    private val looks by lazy { getSharedPreferences("look", MODE_PRIVATE) }
     private lateinit var frame: FrameLayout
     private lateinit var offline: View
     private lateinit var bridge: Bridge
@@ -63,6 +66,7 @@ class MainActivity : ComponentActivity() {
             WindowInsetsCompat.CONSUMED
         }
         setContentView(frame)
+        lastLook()
         // Back goes one screen up in the site, then leaves the app without closing it
         onBackPressedDispatcher.addCallback(this) { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
         web.loadUrl(site.start)
@@ -76,6 +80,11 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         web.onPause()
         super.onPause()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        bridge.nightChanged(web, site.origin)
     }
 
     override fun onDestroy() {
@@ -92,6 +101,13 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark
         }
+        looks.edit { putString("background", background).putBoolean("dark", dark).putBoolean("night", isNight) }
+    }
+
+    /** Until the page says its colours, those of the last visit, if the phone's dark mode hasn't changed since. */
+    private fun lastLook() {
+        val background = looks.getString("background", null) ?: return
+        if (looks.getBoolean("night", false) == isNight) look(background, looks.getBoolean("dark", false))
     }
 
     @SuppressLint("SetJavaScriptEnabled")

@@ -1,14 +1,17 @@
 /* Fretwise service worker: keeps the app usable offline and shows the daily reminder. */
 const VERSION='__BUILD__';
 const CACHE='fretwise-'+VERSION, RUNTIME='fretwise-runtime', PICS='fretwise-pics', FAV='fretwise-fav', SOUNDS='fretwise-sounds';
-const SHELL=['./','index.html','native.js','platform.js','account-storage.js','firebase-config.js','access.js','manifest.webmanifest','puzzles.json','paintings.json','icons/icon-192.png','icons/badge-96.png'];
+// the page and its scripts go together: all of one version, or the update waits
+const CORE=['index.html','native.js','platform.js','account-storage.js','firebase-config.js','access.js'];
+const SHELL=['./',...CORE,'manifest.webmanifest','puzzles.json','paintings.json','icons/icon-192.png','icons/badge-96.png'];
 const CDN=/^https:\/\/(cdn\.jsdelivr\.net\/npm\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/|www\.gstatic\.com\/firebasejs\/)/;
 // paintings' pictures (the card and gallery sizes, not the full-screen one): the last ones seen are kept
 const PIC=/^https:\/\/commons\.wikimedia\.org\/wiki\/Special:FilePath\/.*[?&]width=(900|320)\b/, KEEP_PICS=250;
 
 importScripts('firebase-config.js');
 const CFG=self.FIREBASE_CONFIG||{};
-if(CFG.apiKey&&!/^REPLACE/.test(CFG.apiKey)&&CFG.messagingSenderId){
+// (not inside the Android app, which has no web push: there it would only slow the start)
+if('PushManager' in self&&CFG.apiKey&&!/^REPLACE/.test(CFG.apiKey)&&CFG.messagingSenderId){
   try{
     importScripts('https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js','https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging-compat.js');
     firebase.initializeApp(CFG);
@@ -21,14 +24,19 @@ if(CFG.apiKey&&!/^REPLACE/.test(CFG.apiKey)&&CFG.messagingSenderId){
 }
 
 self.addEventListener('install',e=>{
-  e.waitUntil(caches.open(CACHE).then(c=>Promise.all(SHELL.map(u=>c.add(u).catch(()=>{})))).then(()=>self.skipWaiting()));
+  e.waitUntil((async()=>{
+    const c=await caches.open(CACHE);
+    // asked again from the site, never from the browser's own ten-minute memory
+    const add=async u=>{ const r=await fetch(u,{cache:'no-cache'}); if(!r.ok) throw new Error(u+' '+r.status); await c.put(u,r); };
+    await Promise.all(SHELL.map(u=>CORE.includes(u)?add(u):add(u).catch(()=>{})));
+    // while the site is being published its servers can still hand out the old page: then try again later
+    if(!(await (await c.match('index.html')).text()).includes('content="'+VERSION+'"')){ await caches.delete(CACHE); throw new Error('the new page is not out yet'); }
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate',e=>{
   e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('fretwise-')&&![CACHE,RUNTIME,PICS,FAV,SOUNDS].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
 });
-// once the network has kept a file waiting 3 s, the next minute's files come straight from the saved copy
-// (each one still asks the network in the background), so a weak signal costs one wait, not one per file
-let slowUntil=0;
 async function trim(c,n=60){ const ks=await c.keys(); for(let i=0;i<ks.length-n;i++) await c.delete(ks[i]); }
 self.addEventListener('fetch',e=>{
   const req=e.request; if(req.method!=='GET') return;
@@ -39,17 +47,13 @@ self.addEventListener('fetch',e=>{
     return;
   }
   if(url.origin===location.origin){
-    // app files: network first so updates show up straight away; the saved copy when offline, or when the
-    // network hasn't answered within 3 seconds (a weak signal), while the fresh copy still lands for next time
-    const saved=()=>caches.match(req,{ignoreSearch:true}).then(r=>r||(req.mode==='navigate'?caches.match('index.html'):null));
-    const net=fetch(req).then(r=>{ if(r.ok){ const copy=r.clone(); caches.open(CACHE).then(c=>c.put(req,copy)); } return r; });
-    e.waitUntil(net.catch(()=>{}));
-    e.respondWith(new Promise(resolve=>{
-      let done=false; const give=r=>{ if(!done&&r){ done=true; resolve(r); } };
-      if(Date.now()<slowUntil) saved().then(give);
-      const t=setTimeout(()=>{ slowUntil=Date.now()+60000; saved().then(give); },3000);
-      net.then(r=>{ clearTimeout(t); if(!done) slowUntil=0; give(r); }).catch(()=>{ clearTimeout(t); saved().then(r=>{ give(r||Response.error()); }); });
-    }));
+    // app files: this version's copy, at once and whatever the signal. A new version comes with a new worker,
+    // which the browser looks for at every opening; platform.js then swaps the page. Anything else: the network
+    e.respondWith((async()=>{
+      const c=await caches.open(CACHE), page=req.mode==='navigate';
+      const hit=await c.match(req,{ignoreSearch:true}); if(hit) return hit;
+      try{ return await fetch(req); }catch(err){ return (page&&await c.match('index.html'))||Response.error(); }
+    })());
     return;
   }
   if(PIC.test(req.url)){

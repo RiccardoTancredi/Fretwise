@@ -14,20 +14,29 @@ const NATIVE=window.fwNative||null;   // inside the Android app (native.js)
 const ITEMS_NOW=()=>window.FW_FULL===true?ALL_ITEMS:ALL_ITEMS.filter(([k])=>MUSIC.includes(k));
 window.FW_WEB=true;
 
+// the last look chosen here, before anything is drawn (the app sets it again when it starts)
+try{ const l=window.localStorage.getItem('fretwise.look')||(NATIVE&&typeof NATIVE.dark==='boolean'?(NATIVE.dark?'dark':'light'):''); if(l) document.documentElement.dataset.theme=l; }catch(e){}
+
 let F=null, authKnown=!CONFIGURED, sessionUid, active=false, LOCAL;
+// Whose page this is, as of the last visit: it opens at once with that account's saves on this device, while
+// Google checks the account over the network. A different answer reloads the page with the right account.
+const SESSION='fretwise.session';
+function lastSession(){ try{ const x=JSON.parse(window.localStorage.getItem(SESSION)); return x&&(x.uid===null||typeof x.uid==='string')?x:null; }catch(e){ return null; } }
+function keepSession(uid){ try{ window.localStorage.setItem(SESSION,JSON.stringify({uid})); }catch(e){} }
 function bindSession(uid){
   sessionUid=uid; active=true;
   let backend; try{ backend=window.localStorage; }catch(e){}
   LOCAL=window.fretwiseStorage=window.FretwiseAccountStorage.create(uid,backend);
 }
-function changeSession(){
+function changeSession(uid){
   if(!active) return;
-  active=false; LOCAL.deactivate();
+  active=false; LOCAL.deactivate(); keepSession(uid);
   document.documentElement.inert=true;
   location.reload();
 }
-if(!CONFIGURED) bindSession(null);
-const ready=CONFIGURED?init().catch(e=>{ F=null; bindSession(null); console.warn('Fretwise: Firebase did not start',e); authKnown=true; renderAcct(); return null; }):Promise.resolve(null);
+const last=CONFIGURED?lastSession():{uid:null};
+if(last) bindSession(last.uid);
+const ready=CONFIGURED?init().catch(e=>{ F=null; if(!active) bindSession(null); console.warn('Fretwise: Firebase did not start',e); authKnown=true; renderAcct(); return null; }):Promise.resolve(null);
 // the whole app, or only the music sections: decided once the account is known (a change of account
 // reloads the page). The list holds hashes of the Account IDs allowed; null means no limit (a local build)
 async function fullAccess(){
@@ -38,22 +47,24 @@ async function fullAccess(){
   const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('fretwise-full-access:'+sessionUid));
   return list.includes([...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''));
 }
-window.fretwiseReady=ready.then(async v=>{ try{ window.FW_FULL=await fullAccess(); }catch(e){ window.FW_FULL=false; } return v; });
+window.fretwiseReady=(active?Promise.resolve():ready).then(async()=>{ try{ window.FW_FULL=await fullAccess(); }catch(e){ window.FW_FULL=false; } });
 
 async function init(){
   const [A,U,D]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),import(SDK+'firebase-firestore.js')]);
   const app=A.initializeApp(CFG);
-  const auth=U.getAuth(app);
+  // inside the Android app no sign-in window is ever opened by the page, so what prepares it (slow, from the network) is left out
+  const auth=NATIVE?U.initializeAuth(app,{persistence:[U.indexedDBLocalPersistence,U.browserLocalPersistence]}):U.getAuth(app);
   let db;
   try{ db=D.initializeFirestore(app,{ignoreUndefinedProperties:true,localCache:D.persistentLocalCache({tabManager:D.persistentMultipleTabManager()})}); }
   catch(e){ db=D.initializeFirestore(app,{ignoreUndefinedProperties:true}); }
   F={A,U,D,app,auth,db};
-  U.getRedirectResult(auth).catch(()=>{});
+  if(!NATIVE) U.getRedirectResult(auth).catch(()=>{});
   await auth.authStateReady();
-  bindSession(auth.currentUser?auth.currentUser.uid:null);
+  const uid=auth.currentUser?auth.currentUser.uid:null;
+  if(!active){ bindSession(uid); keepSession(uid); } else if(uid!==sessionUid) changeSession(uid);
   authKnown=true;
   U.onAuthStateChanged(auth,u=>{
-    if((u?u.uid:null)!==sessionUid){ changeSession(); return; }
+    const id=u?u.uid:null; if(id!==sessionUid){ changeSession(id); return; }
     renderAcct(); if(u&&active) afterSignIn(u);
   });
   return F;
@@ -78,7 +89,8 @@ if(!window.claude) window.claude={ async use(name){ const f=await ready; if(!f||
 
 /* ---------- words: written by the Notion sync job, readable only by their owner ---------- */
 window.fretwiseWordsSource={
-  signedIn:()=>!!me(),
+  // true also while the account of the last visit is still being checked: load() waits for the answer
+  signedIn:()=>!!me()||(active&&!authKnown&&!!sessionUid),
   signIn,
   async load(){
     const f=await ready; if(!f) throw {code:'not_configured'};
@@ -121,7 +133,7 @@ async function signOut(){
   try{ LOCAL.removeItem('fretwise.words.data'); }catch(e){}
   try{ const t=LOCAL.getItem('fretwise.pushToken'); if(t) await removeToken(t); }catch(e){}
   if(NATIVE){ NATIVE.tell('signOut'); NATIVE.tell('remind',{plan:{on:false,hour:0,day:'',items:[],due:{}}}); }
-  await F.U.signOut(F.auth); changeSession();
+  await F.U.signOut(F.auth); changeSession(null);
 }
 let pushLoaded=false;
 async function afterSignIn(u){
@@ -232,7 +244,21 @@ const hh=h=>String(h).padStart(2,'0')+':00';
 /* ---------- install as an app ---------- */
 let installEvt=null;
 window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); installEvt=e; renderDialog(); });
-if('serviceWorker' in navigator) window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
+// The page opens from the copy on the device (sw.js), and a newer version is fetched meanwhile. When it is in,
+// the page starts again with it: at once if the home screen hasn't been touched yet, otherwise when the app is
+// left on the home screen. In the middle of anything it waits for the next opening.
+if('serviceWorker' in navigator){
+  const SW=navigator.serviceWorker; let had=!!SW.controller, newer=false, touched=false, reg=null, asked=Date.now();
+  const swap=()=>{ const app=window.fretwiseApp; if(newer&&active&&app&&app.atHome()&&!(dlg&&dlg.open)&&(document.hidden||!touched)){ newer=false; location.reload(); } };
+  for(const ev of ['pointerdown','keydown']) document.addEventListener(ev,()=>{ touched=true; },true);
+  SW.addEventListener('controllerchange',()=>{ if(had){ newer=true; swap(); } had=true; });
+  window.addEventListener('load',()=>{ SW.register('sw.js').then(r=>{ reg=r; if(had) return r.update(); }).catch(()=>{}); });   // asked for: on its own the browser may take minutes
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden) return swap();
+    // left open for hours, as phones do with apps: look for a newer version on coming back
+    if(reg&&Date.now()-asked>36e5){ asked=Date.now(); reg.update().catch(()=>{}); }
+  });
+}
 
 /* ---------- UI: account button in the header and a dialog ---------- */
 const css=`
@@ -310,7 +336,7 @@ function renderDialog(){
 function themeHtml(){
   const T=window.fretwiseApp&&window.fretwiseApp.theme; if(!T) return '';
   const now=T.get();
-  return `<section><h3>Appearance</h3><div class="row">${[['auto','Like the device'],['sun','Light by day, dark at night'],['light','Light'],['dark','Dark']].map(([v,l])=>`<label><input type="radio" name="fwtheme" data-fw="theme" value="${v}" ${now===v?'checked':''}> ${l}</label>`).join('')}</div><div class="muted" style="margin-top:6px">“Like the device” follows the phone’s or computer’s dark mode; if the app stays light, choose Dark. “Light by day” turns dark at sunset and light at sunrise where you are: it asks for this device’s location once, kept roughly and only on the device.</div></section>`;
+  return `<section><h3>Appearance</h3><div class="row">${[['auto','Like the device'],['sun','Light by day, dark at night'],['light','Light'],['dark','Dark']].map(([v,l])=>`<label><input type="radio" name="fwtheme" data-fw="theme" value="${v}" ${now===v?'checked':''}> ${l}</label>`).join('')}</div><div class="muted" style="margin-top:6px">“Like the device” follows the phone’s or computer’s dark mode; in a browser, the browser’s own theme setting comes first. “Light by day” turns dark at sunset and light at sunrise where you are: it asks for this device’s location once, kept roughly and only on the device.</div></section>`;
 }
 function onDlgClick(e){
   const b=e.target.closest('[data-fw]'); if(!b||b.tagName==='INPUT'||b.tagName==='SELECT') return;
