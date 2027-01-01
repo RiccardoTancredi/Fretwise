@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 // the read music data block of the app is pure: run it on its own
 const src=await readFile(new URL('../../src/app.html',import.meta.url),'utf8');
 const a=src.indexOf('/* ---------- read music data'), b=src.indexOf('/* ---------- end of read music data ---------- */');
-const R=new Function(src.slice(a,b)+';return {rmFormTap,rsTwice,RM_SETS,RM_SET,RM_KEYSET,RM_RANGE,RM_NX,RM_Y0,RM_IVI,RM_QI,rmSetKeys,rmCard,rmStaffSvg,rmLayout,rmStep,rmP,rmSci,rmMidi,rmEarExample,rmGuessPitch,rmNm,RM_LESSONS,RM_LESSON,rmEx,rmStaffRow,rmKeyAlt,RM_KEYS,RM_KSIG,RM_MAJ,RM_DIA3,RM_DIA7,RM_PROGS,RM_SCALES,rmProg,rmScale,rhMeter,rhParse,rhBuild,rhJudge,rhNewPattern,rhSvg,RH_SIMPLE,RH_COMPOUND,RH_METERS,RM_FORMS,RM_FORM,rsSpell,rsNotes,rsSpellable,rmScaleQ,RS_ROOTS,RM_KEYS};')();
+const R=new Function(src.slice(a,b)+';return {rmBiasPick,rmPathWeight,rmFormTap,rsTwice,RM_SETS,RM_SET,RM_KEYSET,RM_RANGE,RM_NX,RM_Y0,RM_IVI,RM_QI,rmSetKeys,rmCard,rmStaffSvg,rmLayout,rmStep,rmP,rmSci,rmMidi,rmEarExample,rmGuessPitch,rmNm,RM_LESSONS,RM_LESSON,rmEx,rmStaffRow,rmKeyAlt,RM_KEYS,RM_KSIG,RM_MAJ,RM_DIA3,RM_DIA7,RM_PROGS,RM_SCALES,rmProg,rmScale,rhMeter,rhParse,rhBuild,rhJudge,rhNewPattern,rhSvg,RH_SIMPLE,RH_COMPOUND,RH_METERS,RM_FORMS,RM_FORM,rsSpell,rsNotes,rsSpellable,rmScaleQ,RS_ROOTS,RM_KEYS};')();
 const json=async f=>JSON.parse(await readFile(new URL('./fixtures/'+f,import.meta.url),'utf8'));
 
 test('the chords are the 1392 of the Anki deck: same symbol, name, inversion, clef, level and pitches',async()=>{
@@ -256,4 +256,16 @@ test('a degree takes one form at a time, except in the four scales that have one
   assert.deepEqual(mark('blues','♭5','5','♯5'),['5','♯5']);
   // every scale can still be answered right, whatever was marked before
   for(const x of R.RM_FORMS){ const sel=new Set(); for(const d of ['♭2','♯3','4','♯6',...x.deg.slice(1)]) if(!sel.has(d)) R.rmFormTap(x,sel,d); for(const d of x.deg.slice(1)) assert.ok(sel.has(d),x.id+' '+d); }
+});
+
+test('ear practice: a weak step comes up a little more, never twice in a row, and the order is no fixed round',()=>{
+  let seed=7; const rand=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  assert.equal(R.rmPathWeight(10),1); assert.equal(R.rmPathWeight(9),1); assert.ok(R.rmPathWeight(5)>2&&R.rmPathWeight(5)<2.5); assert.equal(R.rmPathWeight(0),2.5);
+  for(const n of [3,4,5,7,12]){
+    const items=[...Array(n).keys()].map(i=>'k'+i), h=[], T=20000; let weak=0, round=0;
+    for(let i=0;i<T;i++){ const k=R.rmBiasPick(items,h,k=>R.rmPathWeight(k==='k0'?5:10),rand);
+      assert.notEqual(k,h[h.length-1]); if(k==='k0') weak++; if(h[h.length-n]===k) round++; h.push(k); if(h.length>12) h.shift(); }
+    const times=weak/T*n; assert.ok(times>1.15&&times<2,`${n} cards: ${times}`); assert.ok(round/T<.5,`${n} cards: a fixed round`);
+  }
+  assert.equal(R.rmBiasPick(['a'],['a'],()=>1,rand),'a');
 });
