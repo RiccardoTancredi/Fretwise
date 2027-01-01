@@ -537,13 +537,17 @@ button.wcard.wblind.hid .btn{grid-area:1/1;position:relative}
 @media (max-width:560px){.pframe{min-height:34vh;padding:8px}}
 .pframe img{display:block;max-width:100%;max-height:min(54vh,500px);width:auto;height:auto;border-radius:4px;box-shadow:0 6px 22px rgba(0,0,0,.28);background:#d9d2c3}
 /* in a round every picture gets the same room, so the answers are always in the same place */
-.pframe.round{height:min(50vh,470px);min-height:0;box-sizing:border-box}
-.pframe.round img{max-height:calc(min(50vh,470px) - 26px)}
-@media (max-width:560px){.pframe.round{height:46vh}.pframe.round img{max-height:calc(46vh - 18px)}}
+/* the picture and its line of text share one height, so the answers are always in the same place */
+.pshow{display:flex;flex-direction:column;gap:10px;height:min(50vh,470px)}
+.pframe.round{flex:1;min-height:0;box-sizing:border-box}
+.pframe.round img{max-height:100%}
+@media (max-width:560px){.pshow{height:46vh}}
 .pframe .ploading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.9rem}
 .pframe img.wait{opacity:0}
-.pframe img[data-big]{cursor:zoom-in}
-.lightbox{position:fixed;inset:0;z-index:100;background:rgba(10,10,12,.94);display:flex;align-items:center;justify-content:center;padding:12px;cursor:zoom-out}
+.pframe img[data-big]{cursor:zoom-in;touch-action:pan-y}
+.lightbox{position:fixed;inset:0;z-index:100;background:rgba(10,10,12,.94);display:flex;align-items:center;justify-content:center;padding:12px;cursor:zoom-out;touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none}
+.lightbox.in{cursor:grab}.lightbox.in .lbhint{display:none}
+.lightbox .lbx{position:absolute;top:max(8px,env(safe-area-inset-top));right:8px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:1.6rem;line-height:1;cursor:pointer}
 .lightbox[hidden]{display:none}
 .lightbox img{max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 10px 40px rgba(0,0,0,.5)}
 .lightbox .lbhint{position:absolute;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));text-align:center;color:#cfcfcf;font-size:.8rem;pointer-events:none}
@@ -2990,16 +2994,55 @@ function goHome(){
   if(history.state&&history.state.fwSection){ goingHome=true; history.go(-(((history.state.sub)||0)+1)); }
   else showHome();
 }
-// a painting shown as large as the screen allows; tap or go back to close it
+// a painting shown as large as the screen allows; two fingers, a double tap or the wheel enlarge it, one finger moves it.
+// Done here and not left to the browser: inside the Android app a page has no zoom of its own
+let LB={s:1,x:0,y:0}, lbTap=0, lbMoved=false;
+function lbSet(s,x,y){
+  const d=$('lightbox'), im=d.querySelector('img'); s=Math.min(8,Math.max(1,s));
+  const mx=Math.max(0,(im.offsetWidth*s-innerWidth)/2), my=Math.max(0,(im.offsetHeight*s-innerHeight)/2);
+  LB={s,x:Math.min(mx,Math.max(-mx,x)),y:Math.min(my,Math.max(-my,y))};
+  im.style.transform=s>1?`translate(${LB.x}px,${LB.y}px) scale(${s})`:''; d.classList.toggle('in',s>1);
+}
+// enlarges by k around a point of the screen, which has moved by dx, dy meanwhile
+function lbZoom(k,cx,cy,dx,dy){ const s=Math.min(8,Math.max(1,LB.s*k)), r=s/LB.s, px=cx-innerWidth/2, py=cy-innerHeight/2; lbSet(s,px-(px-LB.x)*r+(dx||0),py-(py-LB.y)*r+(dy||0)); }
+const lbFingers=e=>{ const [a,b]=e.touches; return b?{n:2,x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)||1}:a?{n:1,x:a.clientX,y:a.clientY,d:1}:null; };
+let lbWas=null;
+function lbMove(e){
+  const d=$('lightbox'), f=lbFingers(e), w=lbWas; if(!d||d.hidden||!f) return; if(e.cancelable) e.preventDefault();
+  if(!w||w.n!==f.n){ lbWas=f; return; }
+  if(f.n===1&&!lbMoved&&Math.hypot(f.x-w.x,f.y-w.y)<8) return;   // still a tap
+  lbMoved=true; lbWas=f;
+  if(f.n===2) lbZoom(f.d/w.d,w.x,w.y,f.x-w.x,f.y-w.y); else if(LB.s>1) lbSet(LB.s,LB.x+f.x-w.x,LB.y+f.y-w.y);
+}
 function openLightbox(src,big,alt){
   let d=$('lightbox');
-  if(!d){ d=document.createElement('div'); d.id='lightbox'; d.className='lightbox'; d.hidden=true; d.setAttribute('role','dialog');
-    d.innerHTML='<img alt=""><span class="lbhint">Tap to close · pinch to zoom</span>'; document.body.appendChild(d);
-    d.addEventListener('click',()=>navBack(closeLightbox)); }
-  const im=d.querySelector('img'); im.src=src; im.alt=alt||''; d.hidden=false; subPush();
-  const b=new Image(); b.onload=()=>{ if(!d.hidden) im.src=big; }; b.src=big;
+  if(!d){ d=document.createElement('div'); d.id='lightbox'; d.className='lightbox'; d.hidden=true; d.setAttribute('role','dialog'); d.setAttribute('aria-label','Enlarged picture');
+    d.innerHTML='<img alt="" draggable="false"><button type="button" class="lbx" aria-label="Close">×</button><span class="lbhint">Pinch or double-tap to zoom · tap to close</span>'; document.body.appendChild(d);
+    const close=()=>{ if(!d.hidden) navBack(closeLightbox); };
+    // one tap closes, unless a second one follows or the picture is enlarged
+    d.addEventListener('click',e=>{
+      if(e.target.closest('.lbx')) return close();
+      if(lbMoved){ lbMoved=false; return; }
+      if(lbTap){ clearTimeout(lbTap); lbTap=0; if(LB.s>1) lbSet(1,0,0); else lbZoom(3,e.clientX,e.clientY); return; }
+      lbTap=setTimeout(()=>{ lbTap=0; if(LB.s===1) close(); },280);
+    });
+    d.addEventListener('touchstart',e=>{ if(e.touches.length===1) lbMoved=false; lbWas=lbFingers(e); },{passive:true});
+    d.addEventListener('touchmove',lbMove,{passive:false});
+    d.addEventListener('touchend',e=>{ lbWas=lbFingers(e); },{passive:true});
+    d.addEventListener('wheel',e=>{ e.preventDefault(); lbZoom(Math.exp(-e.deltaY*(e.ctrlKey?.01:.002)),e.clientX,e.clientY); },{passive:false});
+    d.addEventListener('pointerdown',e=>{ if(e.pointerType==='mouse'){ lbMoved=false; lbWas={x:e.clientX,y:e.clientY}; } });
+    d.addEventListener('pointermove',e=>{ if(e.pointerType!=='mouse'||!(e.buttons&1)||!lbWas||LB.s===1) return; const dx=e.clientX-lbWas.x, dy=e.clientY-lbWas.y; if(!lbMoved&&Math.hypot(dx,dy)<5) return; lbMoved=true; lbWas={x:e.clientX,y:e.clientY}; lbSet(LB.s,LB.x+dx,LB.y+dy); });
+    addEventListener('resize',()=>{ if(!d.hidden) lbSet(1,0,0); }); }
+  const im=d.querySelector('img'); im.src=src; im.alt=alt||''; d.hidden=false; lbMoved=false; lbSet(1,0,0); subPush();
+  const b=new Image(); b.onload=()=>{ if(!d.hidden&&im.getAttribute('src')===src) im.src=big; }; b.src=big;
 }
-function closeLightbox(){ const d=$('lightbox'); if(!d||d.hidden) return false; d.hidden=true; return true; }
+// two fingers on the picture in the page: it opens enlarged, and the same fingers go on with it
+function lbFromPage(img){
+  img.addEventListener('touchstart',e=>{ const d=$('lightbox'); if(e.touches.length!==2||d&&!d.hidden) return; openLightbox(img.src,img.dataset.big,img.alt); lbWas=lbFingers(e); },{passive:true});
+  img.addEventListener('touchmove',lbMove,{passive:false});
+  img.addEventListener('touchend',e=>{ lbWas=lbFingers(e); },{passive:true});
+}
+function closeLightbox(){ const d=$('lightbox'); if(!d||d.hidden) return false; clearTimeout(lbTap); lbTap=0; d.hidden=true; return true; }
 function openApp(id){
   if(!canOpen(id)){ if(view!=='home') showHome(); return; }
   S.lastView=id; enterSection();
@@ -13358,12 +13401,17 @@ function rmStatsHtml(){
     return `<div class="totals"><b>${label}</b>: ${items.length} cards in training · ${seen} practised · ${mastered} mastered · ${rmDueCount(mode)} due now</div>`; };
   return `<h2>Your cards</h2>${line('read','Reading')}${line('ear','Ear training')}<div class="hint" style="margin-top:6px">${readDoc?'Progress saved to your account':'Progress saved in this browser'}. The reading cards come from your Anki decks, drawn and played here.</div>`;
 }
-// After an answer no choice is taken away. Once: up to the question's top when that has gone off the screen, or
-// down to read what came out when the strip with Next hides it, as far as the question's top allows
-const placed=new WeakSet();
-function keepInView(key,box){
-  const bar=box&&box.querySelector('.nextbar,.vjudge'); if(!key||!bar||placed.has(key)) return; placed.add(key);
-  const top=()=>box.getBoundingClientRect().top-10; if(top()<-10) scrollBy(0,top());
+// Where the page stands around a question, once per step. A new one starts from its top. Its answer keeps the choices
+// exactly where they were (at: their place before), all of them, and the page goes down only to show what came out when
+// the strip with Next hides it, as far as the question's top allows. It never goes up under the reader's eyes
+const placed=new WeakMap();
+const choicesAt=box=>{ const l=box&&box.querySelector('.opts,.popts,.rqopts'); return l?l.getBoundingClientRect().top:null; };
+function keepInView(key,box,at,done){
+  if(!key||!box||placed.get(key)===done) return; placed.set(key,done);
+  const top=()=>box.getBoundingClientRect().top-10, now=choicesAt(box);
+  if(done&&at!=null&&now!=null){ if(Math.abs(now-at)>=1) scrollBy(0,now-at); }
+  else if(top()<-10) scrollBy(0,top());
+  const bar=done&&box.querySelector('.nextbar,.vjudge'); if(!bar) return;
   let o=bar.previousElementSibling; while(o&&!o.offsetHeight) o=o.previousElementSibling;
   const under=o?o.getBoundingClientRect().bottom+8-Math.min(bar.getBoundingClientRect().top,innerHeight-bar.offsetHeight):0;
   if(under>0) scrollBy(0,Math.min(under,Math.max(0,top())));
@@ -13381,12 +13429,12 @@ function renderRead(){
   else if(RMV&&RMV.tab==='sets'){ $('rmprompt').textContent='Cards'; h=rmSetsHtml(); }
   else if(RMV&&RMV.tab==='hist'){ $('rmprompt').textContent='History'; h=rmHistHtml(); }
   else{ $('rmprompt').innerHTML=RM_ICON.note+' Read music'; if(!RT||rmItems().indexOf(RT.k)<0&&RT.phase!=='shown') rmNew(); h=rmTrainHtml(); }
-  const card=document.querySelector('#rmbody .rcard'), y=scrollY, body=$('rmbody');
+  const card=document.querySelector('#rmbody .rcard'), y=scrollY, body=$('rmbody'), at=choicesAt(card);
   body.style.minHeight=''; body.innerHTML=h; $('rmsettings').innerHTML=rmSettingsHtml(); $('rmstats').innerHTML=rmStatsHtml();
   if(!RMV){ const c=document.querySelector('[data-rmtap]'); if(c) c.focus({preventScroll:true}); }
   // the next question is shorter: at the end of the page that would pull the page down under it, so the room is kept
   if(!RMV&&card&&scrollY<y){ body.style.minHeight=y+innerHeight-scrollY-body.getBoundingClientRect().top+'px'; scrollTo(0,y); }
-  if(!RMV&&RT&&RT.phase==='shown') keepInView(RT,document.querySelector('#rmbody .rcard'));
+  if(!RMV&&RT) keepInView(RT,document.querySelector('#rmbody .rcard'),at,RT.phase==='shown');
   // an ear card plays as soon as it shows
   if(!RMV&&RT&&RT.fresh&&RT.phase==='ask'&&!(RM_CELEBRATE||rmToday()>=rmGoal()&&RM_CONT!==romeDay())){ RT.fresh=false; const ex=RT.ex; setTimeout(()=>{ if(view==='read'&&!RMV&&RT&&RT.ex===ex) rmEarPlay(ex); },300); }
 }
@@ -13589,8 +13637,8 @@ function renderWords(){
     if(q.pick) h+=`<div class="actions nextbar"><span class="feedback ${q.pick===q.id?'good':'bad'}">${q.pick===q.id?'Correct.':`Not quite: it’s “${esc(q.dir==='w2d'?plain(r.d):r.w)}”.`}</span><span class="spacer"></span><button type="button" class="btn primary" data-wact="nextq">${WSN.qi+1>=WSN.queue.length?'Finish':'Next'}</button></div>`;
     else h+=`<div class="actions"><button type="button" class="btn quiet" data-wact="quit">Stop</button><span class="spacer"></span><span class="hint">Keys 1–5 choose an answer</span></div>`;
   }
-  el.innerHTML=h;
-  if(!WV&&WSN&&WSN.phase==='quiz'&&(WSN.q.pick||WSN.q.shown)) keepInView(WSN.q,el);
+  const at=choicesAt(el); el.innerHTML=h;
+  if(!WV&&WSN&&WSN.phase==='quiz') keepInView(WSN.q,el,at,!!(WSN.q.pick||WSN.q.shown));
   wStoreSession();
   renderWordsSide();
 }
@@ -14366,7 +14414,7 @@ function pTheoryHtml(){
 function renderPaint(){
   if(view!=='paint') return;
   updateReviewButtons();
-  const eb=$('peyebrow'), pr=$('pprompt'), sc=$('pscore'), el=$('pbody'), dots=$('pdots'); let h=''; dots.innerHTML='';
+  const eb=$('peyebrow'), pr=$('pprompt'), sc=$('pscore'), el=$('pbody'), dots=$('pdots'), at=choicesAt(el); let h=''; dots.innerHTML='';
   if(!PDATA){
     eb.textContent='Paintings'; pr.textContent='Loading the collection…'; sc.textContent=''; el.innerHTML='';
     loadPaintings().then(()=>{ if(view==='paint') renderPaint(); }).catch(()=>{
@@ -14400,11 +14448,13 @@ function renderPaint(){
     eb.textContent=`${PSN.mode==='review'?'Review · ':PSN.mode==='new'?'New · ':PSN.focus?pFocusName(PSN.focus)+' · ':''}${PSN.i+1} of ${PSN.items.length}`;
     pr.textContent=pQuestion(it);
     sc.textContent=`${PSN.right} right`;
-    if(it.again&&it.pick==null) h+=`<div class="hint">Again: you missed this one earlier in the round.</div>`;
     dots.innerHTML=PSN.items.map((o,k)=>`<span class="dot ${o.pick==null?(k===PSN.i?'cur':''):o.pick<0?'':(pRight(o)?'ok':'no')}"></span>`).join('');
+    h+='<div class="pshow">';
+    if(it.again) h+=`<div class="hint">Again: you missed this one earlier in the round.</div>`;
     h+=`<figure class="pframe round" style="margin:0"><span class="ploading">Loading the picture…</span><img class="wait" src="${esc(x.thumb)}" data-big="${esc(pBig(x))}" alt="${it.pick!=null?esc(x.title+' by '+x.artist):'A painting to identify'}" decoding="async"></figure>`;
-    if(it.kind==='title'&&it.pick==null) h+=`<div class="hint">By ${esc(x.artist)}${x.year?`, ${x.year}`:''}</div>`;
-    if((it.kind==='year'||it.kind==='museum'||it.kind==='movement')&&it.pick==null) h+=`<div class="hint">${esc(x.title)}, by ${esc(x.artist)}${it.kind==='museum'&&x.year?`, ${x.year}`:''}</div>`;
+    if(it.kind==='title') h+=`<div class="hint">By ${esc(x.artist)}${x.year?`, ${x.year}`:''}</div>`;
+    if(it.kind==='year'||it.kind==='museum'||it.kind==='movement') h+=`<div class="hint">${esc(x.title)}, by ${esc(x.artist)}${it.kind==='museum'&&x.year?`, ${x.year}`:''}</div>`;
+    h+='</div>';
     h+=`<ol class="popts">${it.opts.map((o,k)=>{ let c='opt'; if(it.pick!=null){ if(o===ans) c+=' ok'; else if(k===it.pick) c+=' bad'; else c+=' dim'; }
       return `<li><button type="button" class="${c}" data-popt="${k}" ${it.pick!=null?'disabled':''}><kbd>${k+1}</kbd><span>${esc(o)}</span></button></li>`; }).join('')}</ol>`;
     if(it.pick!=null){
@@ -14418,8 +14468,9 @@ function renderPaint(){
   el.innerHTML=h;
   let img=el.querySelector('.pframe img');
   if(was&&img&&!was.classList.contains('wait')&&was.getAttribute('src')===img.getAttribute('src')&&img.closest('.round')){ was.alt=img.alt; img.closest('.pframe').replaceWith(old); img=null; }
-  if(!PG&&PSN&&PSN.phase!=='done'&&PSN.items[PSN.i].pick!=null) keepInView(PSN.items[PSN.i],el);
+  if(!PG&&PSN&&PSN.phase!=='done') keepInView(PSN.items[PSN.i],el,at,PSN.items[PSN.i].pick!=null);
   if(img){
+    lbFromPage(img);
     const shown=()=>{ img.classList.remove('wait'); const l=el.querySelector('.ploading'); if(l) l.remove(); };
     if(img.complete&&img.naturalWidth) shown();
     else{ img.addEventListener('load',shown); img.addEventListener('error',()=>{ const l=el.querySelector('.ploading'); if(l) l.textContent='The picture didn’t load. Skip this one, or check your connection.'; }); }
