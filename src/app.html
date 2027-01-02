@@ -835,6 +835,22 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .rhstat{text-align:center;color:var(--muted);margin:8px 0 6px;min-height:1.4em}
 .rhpad{display:block;width:100%;min-height:120px;border-radius:18px;border:2px solid var(--accent);background:var(--surface-2);color:var(--accent);font:700 1.3rem/1 inherit;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
 .rhover{display:block;margin:8px auto 0}
+.sktop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:var(--muted);margin:2px 0 10px}
+.skphs,.skch{display:flex;gap:6px;flex-wrap:wrap}.skcard{align-items:stretch;gap:10px}.skch{justify-content:center}
+.sktick svg{width:13px;height:13px;vertical-align:-2px}.skwhat{text-align:center;min-height:2.9em}
+.skpage{width:100%}.skstaff{display:block;width:100%;height:auto;color:var(--ink);margin:0 auto 8px;max-width:760px}
+.skstaff line{stroke:currentColor;stroke-width:1.1}.skstaff .skl{stroke-width:.8;opacity:.75}.skstaff .skb{stroke-width:1.3}.skstaff .sks{stroke-width:1.2}
+.skstaff path,.skstaff polygon{fill:currentColor}.skstaff .skt{fill:none;stroke:currentColor;stroke-width:1.3}
+.skstaff .sksig{font:700 23px/1 Georgia,'Times New Roman',serif;fill:currentColor;text-anchor:middle}.skstaff .sktr{font:italic 700 10px/1 Georgia,serif;fill:currentColor;text-anchor:middle}
+.skstaff .pale{opacity:.28}.skstaff .skn.cur{color:var(--accent)}.skstaff .skn.ok{color:var(--good)}.skstaff .skn.bad{color:var(--bad)}.skstaff .skn.lit{color:var(--accent)}
+.skkeys{position:relative;display:flex;width:100%;height:150px;max-width:720px;margin:6px auto 0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.skw{flex:1 1 0;min-width:0;border:1px solid #8b8b8b;border-radius:0 0 7px 7px;background:#fff;color:#555;display:flex;align-items:flex-end;justify-content:center;padding:0 0 6px;font:600 .68rem/1 inherit;cursor:pointer;touch-action:none}
+.skbk{position:absolute;top:0;height:60%;transform:translateX(-50%);border:1px solid #111;border-radius:0 0 5px 5px;background:#1d1d1f;padding:0;cursor:pointer;touch-action:none}
+.skw.on,.skbk.on{background:var(--accent)}.skw.bad,.skbk.bad{background:var(--bad)}
+.skpads{display:flex;gap:10px}.skpads .rhpad{touch-action:none}.rhpad.on{background:var(--accent);color:#fff}
+.skdock{position:sticky;bottom:0;z-index:3;background:var(--surface-2);padding:4px 0 6px}.skdock:empty{display:none}.skdock .skkeys+.skkeys{margin-top:8px}.skdock:has(.skkeys+.skkeys) .skkeys{height:112px}
+@media (max-width:600px){ .skcard{padding:14px 8px} .skch .chip{padding:8px 11px} .skwide{display:none} .skwhat{min-height:0} .skpads .rhpad{min-height:104px} .skstaff{margin-bottom:4px} }
+.skgo{display:block;width:100%;min-height:52px}.skend{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.skend .btn{min-height:48px;flex:1 1 auto;max-width:340px}.skstat{min-height:2.9em}.skcred{margin-top:12px}
 .rhpad.ready{background:var(--accent);color:#fff}
 .rhpad.hit{animation:rhhit .15s ease-out}
 @keyframes rhhit{from{background:var(--accent);color:#fff}}
@@ -12826,7 +12842,7 @@ function rmStore(){ try{ LOCAL.setItem(RM_KEY,JSON.stringify(RM)); }catch(e){} }
 function rmSave(){ RM.upd=Date.now(); pruneDays(RM.days); rmStore(); pushRead(); }
 async function pushRead(){
   if(!readDoc) return; if(rmWriting){ rmAgain=true; return; } rmWriting=true;
-  try{ await readDoc.set({p:RM.p,hist:RM.hist.slice(-200),days:RM.days,learn:RM.learn,set:RM.set,acc:RM.acc||{},ivOpen:RM.ivOpen||0,upd:RM.upd,v:1}); }catch(e){}
+  try{ await readDoc.set({p:RM.p,hist:RM.hist.slice(-200),days:RM.days,learn:RM.learn,set:RM.set,acc:RM.acc||{},sc:RM.sc||{},ivOpen:RM.ivOpen||0,upd:RM.upd,v:1}); }catch(e){}
   rmWriting=false; if(rmAgain){ rmAgain=false; pushRead(); }
 }
 function mergeRead(x){
@@ -12837,6 +12853,7 @@ function mergeRead(x){
   Object.entries(x.days||{}).forEach(([d,m])=>{ Object.assign(RM.days[d]||(RM.days[d]={}),m); });
   Object.entries(x.learn||{}).forEach(([id,t])=>{ if(!RM.learn[id]) RM.learn[id]=t; });
   RM.acc=RM.acc||{}; Object.entries(x.acc||{}).forEach(([k,v])=>{ const m=RM.acc[k]; if(!m||(v.t||0)>(m.t||0)) RM.acc[k]=v; });
+  RM.sc=RM.sc||{}; Object.entries(x.sc||{}).forEach(([k,v])=>{ RM.sc[k]=skMerge(RM.sc[k],v); });
   RM.ivOpen=Math.max(RM.ivOpen||0,x.ivOpen||0);
   if(x.set&&(x.set.t||0)>(RM.set.t||0)){ RM.set=Object.assign({},RM_SET_DEF,{ear:0,grand:0},x.set); rmFixSet(); }
   RM.upd=Math.max(RM.upd,x.upd||0);
@@ -12845,7 +12862,7 @@ async function connectRead(db,uid){
   try{
     const ref=db.doc('data/users/'+uid+'/read'); const s=await ref.get(), d=s.exists?s.data():null, lu=RM.upd;
     mergeRead(d); readDoc=ref; rmStore(); if(!d||lu>(d.upd||0)) await pushRead();
-    ref.onSnapshot(sn=>{ const x=sn.exists?sn.data():null; if(!x||x.upd===RM.upd) return; mergeRead(x); rmStore(); if(view==='read'&&!(RT&&RT.phase==='ask'&&!RMV)) renderRead(); else if(view==='home') renderHome(); },()=>{});
+    ref.onSnapshot(sn=>{ const x=sn.exists?sn.data():null; if(!x||x.upd===RM.upd) return; mergeRead(x); rmStore(); if(view==='read'&&!(RT&&RT.phase==='ask'&&!RMV)&&!(SK&&SK.state!=='ready'&&SK.state!=='done')) renderRead(); else if(view==='home') renderHome(); },()=>{});
   }catch(e){}
 }
 const rmGoal=()=>(ACT.goals||{}).read||20;
@@ -13078,6 +13095,7 @@ function openRead(){
   RMV=null; if(RT&&RT.phase==='ask'&&RT.ex) RT.fresh=true; renderRead(); scrollTo(0,0);
 }
 function rmBack(){
+  if(SK){ rmStop(); skHeld.clear(); SK=null; }
   // a lesson opened from the circle of fifths goes back to the circle
   if(RMV&&RMV.fromCof){ RMV=null; S.mode='circle'; openApp(INST.id); scrollTo(0,0); return; }
   RMV=RMV&&RMV.back||null; renderRead(); scrollTo(0,0);
@@ -13095,7 +13113,7 @@ function rmGoTab(tab){
 function rmOpenCard(k){ const c=rmCard(k); subPush(); RMV={tab:'card',k,back:RMV,ex:c.kind==='ear'?rmEarExample(c,Math.random):null}; rmWarm(RMV.ex?RMV.ex.ps:c.ps); renderRead(); scrollTo(0,0); }
 function rmTabsHtml(){
   const cur=RMV?RMV.tab:'train';
-  return `<div class="vhead"><div class="chips" role="tablist" aria-label="Read music">${[['train','Train'],['learn','Learn'],['sets','Cards'],['hist','History']].map(o=>`<button type="button" class="chip" role="tab" data-rmtab="${o[0]}" aria-selected="${cur===o[0]}" aria-pressed="${cur===o[0]}">${o[1]}</button>`).join('')}</div></div>`;
+  return `<div class="vhead"><div class="chips" role="tablist" aria-label="Read music">${[['train','Train'],['scores','Scores'],['learn','Learn'],['sets','Cards'],['hist','History']].map(o=>`<button type="button" class="chip" role="tab" data-rmtab="${o[0]}" aria-selected="${cur===o[0]}" aria-pressed="${cur===o[0]}">${o[1]}</button>`).join('')}</div></div>`;
 }
 const rmClefName=c=>c==='g'?'grand staff':RM_CLEF[c].name.toLowerCase()+' clef';
 const RM_DIR={up:'↑',down:'↓',together:'together'};
@@ -13237,6 +13255,270 @@ function rhCardHtml(c){
     +`<button type="button" class="rhpad${r.state==='ready'?' ready':''}" data-rhpad>${r.state==='ready'?'Start':'Tap'}</button>`
     +(r.state==='ready'?'':`<button type="button" class="btn sm rhover" data-rhact="over">Start over</button>`);
   return h+`</div>`;
+}
+/* ---------- reading a score in time: real pieces, four bars at a time ---------- */
+// scores.json: pieces {id,title,by,lv,ts,key,pick,bpm,lc (the left hand's clef),arr,lic,who,path,ph}; a phrase is [right hand,
+// left hand, its first bar], each hand a line of "pitch+pitch:length" ("-" a rest), a quarter note being 24
+/* ---------- start of score engine ---------- */
+const skPitch=s=>rmP(s.replace('##','𝄪').replace('bb','𝄫').replace('#','♯').replace(/(?<=^[A-G])b/,'♭'));
+const SK_VAL={96:[1,0],72:[2,1],48:[2,0],36:[4,1],24:[4,0],18:[8,1],12:[8,0],9:[16,1],6:[16,0],3:[32,0],16:[4,0,1],8:[8,0,1],4:[16,0,1]};
+// the beat the tempo counts and the clicks fall on: a dotted quarter in 6/8, an eighth in 3/8, otherwise the meter's own
+function skMeter(ts){ const [top,bot]=ts, bar=96*top/bot, beat=bot===8?(top%3===0&&top>3?36:12):96/bot; return {top,bot,bar,beat,group:bot===8&&top%3===0?36:24,unit:beat===36?'♩.':beat===12?'♪':beat===48?'𝅗𝅥':'♩'}; }
+// one hand: what is struck and when, and how it is written (cut at the bar lines, each piece a real note value)
+function skHand(line,m,pick){
+  const on=[], ev=[]; let t=0;
+  line.split(' ').forEach(tok=>{ const i=tok.lastIndexOf(':'), d=+tok.slice(i+1), ps=tok[0]==='-'?[]:tok.slice(0,i).split('+').map(skPitch), n=ps.length?on.length:null;
+    if(ps.length) on.push({t,d,ps});
+    let a=t; const z=t+d, first=ev.length;
+    while(a<z){ const pos=((a-pick)%m.bar+m.bar)%m.bar; let w=Math.min(z-a,m.bar-pos);
+      if(!ps.length&&w<m.bar&&!(w===48&&m.bar===96&&pos%48===0)){ w=Math.min(w,m.group-pos%m.group,pos%12?12-pos%12:99); if(w===18) w=12; }   // rests show the beats
+      while(!SK_VAL[w]) w-=w%24&&w>24?w%24:1;
+      ev.push({t:a,d:w,ps,n,rest:!ps.length,bar:Math.floor((a-pick)/m.bar),full:!ps.length&&w===m.bar,tie:false}); a+=w; }
+    if(ps.length) for(let k=first;k<ev.length-1;k++) ev[k].tie=true;
+    t=z; });
+  return {on,ev,len:t};
+}
+function skPhrase(p,i){ const m=skMeter(p.ts), R=skHand(p.ph[i][0],m,p.pick), L=skHand(p.ph[i][1],m,p.pick); return {m,pick:p.pick,key:p.key,lc:p.lc,R,L,len:R.len,bar0:p.ph[i][2]}; }
+// what was played against what is written. exp and taps: [{t (ms), k}], k being the key pressed (or the hand, when only
+// the rhythm is tapped). One steady delay up to 150 ms is found and forgiven; then every note takes the nearest press of
+// its own key: on time within "tol", early or late beyond, "wrong" if another key was pressed there, missed if none was
+function skJudge(exp,taps,beat,loose){
+  exp=exp.map(e=>Object.assign({},e)); taps=taps.slice().sort((a,b)=>a.t-b.t);
+  const ts=[...new Set(exp.map(e=>Math.round(e.t)))].sort((a,b)=>a-b), gaps=ts.slice(1).map((x,i)=>x-ts[i]), short=gaps.length?Math.min(...gaps):beat;
+  const tol=loose?Math.min(150,Math.max(75,0.4*short)):Math.min(100,Math.max(50,0.3*short));
+  // how far a press can be and still belong to a note: half way to the notes around it
+  const win=exp.map(e=>{ const x=ts.indexOf(Math.round(e.t)), g=Math.min(x?ts[x]-ts[x-1]:1e9,x+1<ts.length?ts[x+1]-ts[x]:1e9); return Math.max(tol,Math.min(0.5*g,300)); });
+  const match=off=>{ const used=new Set(); return exp.map((e,i)=>{ let b=null, bd=win[i]; taps.forEach((x,j)=>{ const d=Math.abs(x.t-off-e.t); if(!used.has(j)&&x.k===e.k&&d<=bd){ b=j; bd=d; } }); if(b!=null) used.add(b); return b; }); };
+  let off=0, best=null; for(let d=-150;d<=150;d+=5){ const f=match(d); let n=0, err=0; f.forEach((j,i)=>{ if(j!=null){ n++; err+=Math.abs(taps[j].t-d-exp[i].t); } }); const c=[-n,err,Math.abs(d)]; if(!best||c[0]<best[0]||c[0]===best[0]&&(c[1]<best[1]||c[1]===best[1]&&c[2]<best[2])){ best=c; off=d; } }
+  const er=match(off).map((j,i)=>j==null?null:taps[j].t-off-exp[i].t).filter(x=>x!=null).sort((a,b)=>a-b);
+  if(er.length) off=Math.max(-150,Math.min(150,off+(er[(er.length-1)>>1]+er[er.length>>1])/2));
+  const f=match(off), used=new Set(f.filter(j=>j!=null));
+  const st=f.map((j,i)=>{ if(j!=null){ const x=taps[j].t-off-exp[i].t; return Math.abs(x)<=tol?'ok':x>0?'late':'early'; }
+    let b=null, bd=win[i]; taps.forEach((x,k)=>{ const d=Math.abs(x.t-off-exp[i].t); if(!used.has(k)&&d<=bd){ b=k; bd=d; } }); if(b!=null){ used.add(b); return 'wrong'; } return 'missed'; });
+  const extra=taps.length-used.size, ok=st.filter(s=>s==='ok').length;
+  return {st,extra,off,tol,ok,n:st.length,pct:Math.floor(100*ok/((st.length+extra)||1))};
+}
+// the way through a phrase, a step at a time: each hand its rhythm, its notes, then both in time; then the two hands
+const SK_STEPS=['Rr','Rn','Rt','Lr','Ln','Lt','Br','Bt'], SK_PASS=90;
+// a step is passed by 90% right, or by playing it on your own piano and being happy with it (p); notes and rhythm
+// together in time pass each of them too, and both hands pass each hand
+function skDone(s,step){ s=s||{}; const h=step[0], all=x=>!!s[x+'p']||(s[x+'t']||0)>=SK_PASS; return (s[step]||0)>=SK_PASS||all(h)||all('B'); }
+const skCount=s=>SK_STEPS.filter(x=>skDone(s,x)).length, skNext=s=>SK_STEPS.find(x=>!skDone(s,x))||null;
+function skMerge(a,b){ const o=Object.assign({},a); Object.entries(b||{}).forEach(([k,v])=>{ o[k]=Math.max(o[k]||0,v||0); }); return o; }
+/* ---------- end of score engine ---------- */
+
+const SK_LV=['','First steps: a hymn or carol tune, one note at a time','Easy minuets','Two lines that move on their own','Faster notes, wider hands','Beethoven'];
+const SK_HAND={R:'Right hand',L:'Left hand',B:'Both hands'}, SK_MODE={r:'Rhythm',n:'Notes',t:'In time',p:'My piano'};
+const SK_WHAT={r:'Tap when each note starts. Only the timing counts.',n:'Press the right keys, with no hurry. Only the notes count.',t:'Press the right keys at the right moment: notes and timing together.',p:'Play it on your piano or keyboard with the clicks, listen to how it should sound, and say how it went.'};
+let skData=null, skLoading=null, skFail=false, SK=null;
+function skFetch(){
+  if(skData) return Promise.resolve(skData);
+  if(!skLoading){ skFail=false; skLoading=fetch('scores.json').then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(d=>{ skData=d; })
+    .catch(()=>{ skFail=true; }).then(()=>{ skLoading=null; if(view==='read'&&RMV&&(RMV.tab==='scores'||RMV.tab==='score')) renderRead(); }); }
+  return skLoading;
+}
+const skKey=(p,i)=>p.id+'|'+i, skRec=(p,i)=>(RM.sc||{})[skKey(p,i)]||{}, skPiece=id=>skData&&skData.pieces.find(p=>p.id===id);
+const skBpm=p=>(RM.set.skb||{})[p.id]||Math.max(30,Math.round(p.bpm*0.7/2)*2);
+function skSave(p,i,step,pct){
+  RM.sc=RM.sc||{}; const k=skKey(p,i), r=RM.sc[k]=Object.assign({},RM.sc[k]); r[step]=Math.max(r[step]||0,pct);
+  const now=Date.now(), d=romeDay(now), first=!rmToday(); (RM.days[d]||(RM.days[d]={}))[now]=pct>=SK_PASS?1:0; rmSave(); bump('read'); if(first) rmToast();
+}
+function skOpen(id,i,replace){
+  const p=skPiece(id); if(!p) return; rmStop(); const v={tab:'score',id,i}; if(replace) v.back=RMV.back; else{ subPush(); v.back=RMV; } RMV=v;
+  const nx=skNext(skRec(p,i))||'Bt'; SK={id,i,ph:skPhrase(p,i),hand:nx[0],mode:nx[1],state:'ready'}; rmLoadPianoSoon(); renderRead(); scrollTo(0,0);
+}
+function rmLoadPianoSoon(){ try{ if(RM.set.sound==='piano'&&!rmSampled&&actx){ const w=rmLoadPiano(); if(w) w.then(()=>{ rmSampled=true; }); } }catch(e){} }
+function skListHtml(){
+  let h=rmTabsHtml();
+  if(!skData){ if(!skFail) skFetch(); return h+`<div class="hint">${skFail?'The scores couldn’t be loaded. <button type="button" class="btn sm" data-sk="retry">Try again</button>':'Loading the scores…'}</div>`; }
+  h+=`<div class="hint">Real pieces, a few bars at a time. For each phrase: the right hand, the left hand, then both; first the rhythm, then the notes, then the two together in time. A step is passed with ${SK_PASS}% right.</div>`;
+  let nextShown=false;
+  for(let lv=1;lv<SK_LV.length;lv++){ h+=`<h3 class="rsethead">Level ${lv} · ${esc(SK_LV[lv])}</h3><div class="rlessons">`;
+    skData.pieces.filter(p=>p.lv===lv).forEach(p=>{ const n=p.ph.length, c=p.ph.reduce((a,_,i)=>a+skCount(skRec(p,i)),0), all=n*SK_STEPS.length, done=c===all, nx=!done&&!nextShown; if(nx) nextShown=true;
+      h+=`<button type="button" class="rlrow${done?' done':''}${nx?' next':''}" data-skopen="${p.id}"><span class="rlnum">${done?V_TICK:RM_ICON.note}</span><span class="rsettext"><b>${esc(p.title)}</b><small>${esc(p.by)} · ${p.ts.join('/')} · ${n} ${n===1?'phrase':'phrases'}</small>${c||nx?`<small class="mono">${c?`${c} of ${all} steps`:'Next to read'}</small>`:''}</span></button>`; });
+    h+='</div>'; }
+  return h+`<div class="hint">Scores typeset by the volunteers of the <a href="https://www.mutopiaproject.org/" target="_blank" rel="noopener">Mutopia Project</a>; each piece names its typesetter and licence.</div>`;
+}
+/* ---------- drawing: the two staffs, as many bars a line as fit ---------- */
+const SK_SP=d=>5+34*Math.pow(d/24,0.7);
+// the accidentals written before the notes: those that differ from the key signature or from earlier in the bar
+function skAccs(ev,key){ let bar=null, seen={}; ev.forEach((e,k)=>{ if(e.bar!==bar){ bar=e.bar; seen={}; } const tied=k>0&&ev[k-1].tie;
+  e.acc=e.ps.map(p=>{ const s=rmStep(p), now=s in seen?seen[s]:rmKeyAlt(key,p.l); if(p.a===now||tied) return null; seen[s]=p.a; return RM_ACCG[p.a+2]; }); }); }
+// as few lines as fit, and among those the evenest: two bars and two, not three and one
+function skSystems(ph,limit){ let best=skLines(ph,limit); for(let L=limit-20;L>limit/2;L-=20){ const s=skLines(ph,L); if(s.length>best.length) break; best=s; } return best; }
+function skLines(ph,limit){
+  const m=ph.m, hands=['R','L']; hands.forEach(h=>skAccs(ph[h].ev,ph.key));
+  const b0=ph.pick?-1:0, b1=Math.ceil((ph.len-ph.pick)/m.bar), bars=[];
+  for(let b=b0;b<b1;b++){ const evs=hands.flatMap(h=>ph[h].ev.filter(e=>e.bar===b)), ts=[...new Set(evs.map(e=>e.t))].sort((a,c)=>a-c), end=Math.min(ph.len,ph.pick+(b+1)*m.bar), cols=[]; let x=8;
+    ts.forEach((t,i)=>{ const w=Math.max(0,...evs.filter(e=>e.t===t).map(e=>{ const n=e.acc.filter(Boolean).length; return n?(n>1?20:10):0; })); x+=w; cols.push({t,x}); x+=SK_SP((i+1<ts.length?ts[i+1]:end)-t); });
+    bars.push({b,cols,w:x+2}); }
+  const sys=[]; const lead=first=>40+Math.abs(ph.key)*10+(first?20:4);
+  bars.forEach(b=>{ const s=sys[sys.length-1]; if(s&&s.w+b.w<=limit) { s.bars.push(b); s.w+=b.w; } else sys.push({bars:[b],w:lead(!sys.length)+b.w,lead:lead(!sys.length)}); });
+  // a pickup alone on a line joins the bar after it
+  if(sys.length>1&&sys[0].bars.length===1&&sys[0].bars[0].b<0){ sys[1].bars.unshift(sys[0].bars[0]); sys[1].w+=sys[0].bars[0].w+16; sys[1].lead=sys[0].lead; sys.shift(); }
+  return sys;
+}
+// o.st: {R:[…], L:[…]} the result of each note, to colour it; o.hand: the hand being read (the other is pale)
+function skSvg(ph,limit,o){
+  o=o||{}; const sys=skSystems(ph,limit), W=Math.max(limit,...sys.map(s=>s.w)), NH=295*RM_S, clef={R:'t',L:ph.lc}, sy=(h,p)=>-(rmStep(p)-RM_CLEF[clef[h]].bottom)*5;   // y from the staff's bottom line
+  const ext=h=>{ const ys=ph[h].on.flatMap(n=>n.ps.map(p=>sy(h,p))); return [Math.min(-44,Math.min(...ys)-18,...ys.filter(y=>y>=-20).map(y=>y-42)),Math.max(6,Math.max(...ys)+10,...ys.filter(y=>y<-20).map(y=>y+40))]; };
+  const eR=ext('R'), eL=ext('L'), Y={R:-eR[0]+4}; Y.L=Y.R+Math.max(62,eR[1]-eL[0]+6); const H=Y.L+eL[1]+6, last=sys.length-1;
+  return sys.map((s,si)=>{ const k=(W-s.lead-4)/(s.w-s.lead), X=[]; let x0=s.lead, g='', ends=[]; s.bars.forEach(b=>{ b.cols.forEach(c=>X.push([c.t,x0+c.x*k])); x0+=b.w*k; ends.push(x0); });
+    const at=new Map(X), line=(x1,y1,x2,y2,c)=>`<line${c?` class="${c}"`:''} x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
+    for(const h of ['R','L']) for(let i=0;i<5;i++) g+=line(2,Y[h]-i*10,W-2,Y[h]-i*10,'skl');
+    g+=line(2,Y.R-40,2,Y.L,'skb'); ends.forEach((x,i)=>{ const z=i===ends.length-1?W-2:x; g+=line(z,Y.R-40,z,Y.L,'skb'); });
+    if(si===last) g+=line(W-6,Y.R-40,W-6,Y.L,'skb');
+    for(const h of ['R','L']){ const c=clef[h], y0=Y[h]; let q=c==='t'?rmGlyph('gClef',8,y0-10):rmGlyph('fClef',8,y0-30), x=40;
+      if(ph.key){ const gl=ph.key>0?'sharp':'flat'; RM_KEYSIG[gl].slice(0,Math.abs(ph.key)).forEach(v=>{ q+=rmGlyph(gl,x,y0-(v-(c==='b'?2:0))*5); x+=10; }); }
+      if(si===0) q+=`<text class="sksig" x="${x+8}" y="${y0-22}">${ph.m.top}</text><text class="sksig" x="${x+8}" y="${y0-2}">${ph.m.bot}</text>`;
+      const pale=o.hand&&o.hand!=='B'&&o.hand!==h; g+=`<g class="skh${pale?' pale':''}">${q}`;
+      const evs=ph[h].ev.filter(e=>s.bars.some(b=>b.b===e.bar)), up=e=>{ const ys=e.ps.map(p=>sy(h,p)); return Math.max(...ys)+Math.min(...ys)>-40; };
+      // beamed runs: eighths and shorter inside one beat
+      const runs=[]; let run=[], rg=null; const flush=()=>{ if(run.length>1) runs.push(run); run=[]; };
+      evs.forEach(e=>{ const v=SK_VAL[e.d], G=Math.floor((e.t-ph.pick)/ph.m.group); if(e.rest||v[0]<8||G!==rg){ flush(); rg=G; } if(!e.rest&&v[0]>=8) run.push(e); }); flush();
+      const inRun=new Map(); runs.forEach(r=>{ const ys=r.flatMap(e=>e.ps.map(p=>sy(h,p))), u=Math.max(...ys)+Math.min(...ys)>-40, deep=r.some(e=>SK_VAL[e.d][0]>=32)?6:0, tip=u?Math.min(Math.min(...ys)-30-deep,-20):Math.max(Math.max(...ys)+30+deep,-20); r.forEach(e=>inRun.set(e,{u,tip})); });
+      evs.forEach(e=>{ const v=SK_VAL[e.d], x=at.get(e.t);
+        if(e.rest){ const nm={1:'restWhole',2:'restHalf',4:'restQ',8:'rest8',16:'rest16',32:'rest32'}[e.full?1:v[0]]; if(e.full){ const i=s.bars.findIndex(b=>b.b===e.bar), a=i?ends[i-1]:s.lead; g+=rmGlyph('restWhole',(a+ends[i])/2-5,y0-30); } else{ g+=rmGlyph(nm,x,y0-(v[0]===1?30:20)); if(v[1]) g+=rmGlyph('dot',x+12,y0-25); } return; }
+        const st=o.st&&o.st[h]?o.st[h][e.n]:'', B=inRun.get(e), u=B?B.u:up(e), ys=e.ps.map(p=>sy(h,p)), lo=Math.max(...ys), hi=Math.min(...ys); let q='';
+        // a second in a chord: one of the two heads moves to the other side of the stem
+        const idx=e.ps.map((_,i)=>i).sort((a,b)=>u?ys[b]-ys[a]:ys[a]-ys[b]), dx={}; idx.forEach((i,j)=>{ const pr=j?idx[j-1]:null; dx[i]=pr!=null&&Math.abs(ys[i]-ys[pr])===5&&!dx[pr]?(u?NH-1:1-NH):0; });
+        for(let y=10;y<=lo;y+=10) q+=line(x-4,y0+y,x+NH+4,y0+y,'skl'); for(let y=-50;y>=hi;y-=10) q+=line(x-4,y0+y,x+NH+4,y0+y,'skl');
+        let ac=0; e.ps.forEach((p,i)=>{ q+=rmGlyph(v[0]===1?'whole':v[0]===2?'nhHalf':'nhBlack',x+dx[i],y0+ys[i]); if(v[1]) q+=rmGlyph('dot',x+NH+4,y0+ys[i]-(ys[i]%10?0:5)); if(e.acc[i]){ q+=rmGlyph(e.acc[i],x-RM_GW[e.acc[i]]*RM_S-2.5-ac*9,y0+ys[i]); ac++; } });
+        if(v[0]>1){ const sx=u?x+NH-0.6:x+0.6, tip=B?B.tip:u?Math.min(hi-35,-20):Math.max(lo+35,-20); q+=line(sx,y0+(u?lo-2:hi+2),sx,y0+tip,'sks');
+          if(!B&&v[0]>=8){ const f=rmGlyph({8:'flag8',16:'flag16',32:'flag32'}[v[0]],sx-0.6,y0+tip); q+=u?f:f.replace(`${RM_S} ${-RM_S}`,`${RM_S} ${RM_S}`); } }
+        g+=`<g class="skn${st==='ok'?' ok':st?' bad':''}${o.cur&&o.cur[h]===e.n?' cur':''}" data-skn="${h}${e.n}">${q}</g>`;
+        if(e.tie){ const nx=evs[evs.indexOf(e)+1], x2=nx?at.get(nx.t)-1:W-6, x1=x+NH+1, d=u?6:-6, y=y0+(u?lo:hi)+d; g+=`<path class="skt" d="M${x1.toFixed(1)} ${y}Q${((x1+x2)/2).toFixed(1)} ${y+d*1.3} ${x2.toFixed(1)} ${y}"/>`; } });
+      runs.forEach(r=>{ const {u,tip}=inRun.get(r[0]), sx=e=>at.get(e.t)+(u?NH-0.6:0.6), dir=u?1:-1, lvl=e=>({8:1,16:2,32:3})[SK_VAL[e.d][0]];
+        for(let L=1;L<=3;L++) for(let i=0;i<r.length;i++){ if(lvl(r[i])<L) continue; let j=i; while(j+1<r.length&&lvl(r[j+1])>=L) j++;
+          let a=sx(r[i])-0.5, z=sx(r[j])+0.5; if(i===j){ if(i===r.length-1) a=z-8; else z=a+8; } const y=y0+tip+(L-1)*7*dir; g+=`<polygon points="${a.toFixed(1)},${y} ${z.toFixed(1)},${y} ${z.toFixed(1)},${y+4.5*dir} ${a.toFixed(1)},${y+4.5*dir}"/>`; i=j; } });
+      let tr=[], sum=0; evs.forEach(e=>{ if(!SK_VAL[e.d][2]){ tr=[]; sum=0; return; } tr.push(e); sum+=e.d; if(sum%24===0||tr.length===3&&sum===12){ const B=inRun.get(tr[0]), a=at.get(tr[0].t), z=at.get(tr[tr.length-1].t)+NH; g+=`<text class="sktr" x="${((a+z)/2).toFixed(1)}" y="${y0+(B?(B.u?B.tip-3:B.tip+10):Math.min(...tr.flatMap(e=>e.ps.map(p=>sy(h,p))))-8)}">3</text>`; tr=[]; sum=0; } });
+      g+='</g>'; }
+    return `<svg class="skstaff" viewBox="0 0 ${W.toFixed(0)} ${H.toFixed(0)}" role="img" aria-label="Score, line ${si+1} of ${sys.length}">${g}</svg>`; }).join('');
+}
+const skStaffHtml=o=>`<div class="skpage rhwide">${skSvg(SK.ph,760,o)}</div><div class="skpage rhnarrow">${skSvg(SK.ph,420,o)}</div>`;
+/* ---------- the keys on screen ---------- */
+const skBlack=m=>[1,3,6,8,10].indexOf(m%12)>=0, SK_PC='KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon Quote Backslash'.split(' '), SK_PCB='KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft BracketRight'.split(' ');
+function skRange(ph,h){ const ms=ph[h].on.flatMap(n=>n.ps.map(rmMidi)); let a=Math.min(...ms), z=Math.max(...ms); if(skBlack(a)) a--; if(skBlack(z)) z++;
+  const w=()=>{ let n=0; for(let m=a;m<=z;m++) if(!skBlack(m)) n++; return n; }; for(let k=0;w()<8;k++){ if(k%2){ a--; if(skBlack(a)) a--; } else{ z++; if(skBlack(z)) z++; } } return [a,z]; }
+// computer keys, when one hand plays: A S D F… the white keys from the left, the row above the black ones
+function skPcMap(){ if(!SK||SK.hand==='B') return {}; const [a,z]=skRange(SK.ph,SK.hand), o={}; let w=-1; for(let m=a;m<=z;m++){ if(skBlack(m)){ if(SK_PCB[w+1]) o[SK_PCB[w+1]]=m; } else{ w++; if(SK_PC[w]) o[SK_PC[w]]=m; } } return o; }
+function skKeysHtml(h){
+  const [a,z]=skRange(SK.ph,h), ws=[]; for(let m=a;m<=z;m++) if(!skBlack(m)) ws.push(m); const n=ws.length; let s='';
+  ws.forEach(m=>{ s+=`<button type="button" class="skw" data-skk="${h}${m}" aria-label="${rmNmOf(m)}">${m%12===0?`<span>C${m/12-1}</span>`:''}</button>`; });
+  for(let m=a+1;m<z;m++) if(skBlack(m)){ const i=ws.findIndex(x=>x>m); s+=`<button type="button" class="skbk" style="left:${(100*i/n).toFixed(2)}%;width:${(62/n).toFixed(2)}%" data-skk="${h}${m}" aria-label="${rmNmOf(m)}"></button>`; }
+  return `<div class="skkeys" role="group" aria-label="${SK_HAND[h]}">${s}</div>`;
+}
+const rmNmOf=m=>['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][m%12]+(Math.floor(m/12)-1);
+/* ---------- playing ---------- */
+const skHands=()=>SK.hand==='B'?['R','L']:[SK.hand], skSpt=()=>60/skBpm(skPiece(SK.id))/SK.ph.m.beat;
+const skFirst=()=>Math.min(...skHands().map(h=>SK.ph[h].on[0].t));
+function skExp(){ const spt=skSpt()*1000; return skHands().flatMap(h=>SK.ph[h].on.flatMap((n,i)=>SK.mode==='r'?[{t:n.t*spt,k:h,h,i}]:n.ps.map(p=>({t:n.t*spt,k:rmMidi(p),h,i})))).sort((a,b)=>a.t-b.t); }
+const skSay=t=>{ const e=$('skstat'); if(e) e.textContent=t; };
+function skClicks(t0,from,to){ const m=SK.ph.m, spt=skSpt(), now=actx.currentTime; for(let t=from;t<to;t+=m.beat){ const w=t0+t*spt; if(w>now+0.01) rhClick(w,((t-SK.ph.pick)%m.bar+m.bar)%m.bar===0); } }
+const skBeat0=()=>SK.ph.pick%SK.ph.m.beat;   // the first beat of the phrase, in ticks (a short pickup starts between two)
+function skStart(){
+  if(!ensureAudio()) return; rmStop(); rmLoadPianoSoon(); const m=SK.ph.m, spt=skSpt(), bar=m.bar*spt, mine=SK.mode==='p';
+  // a full bar of count-in, then the phrase; its pickup falls inside the last bar counted
+  const c0=actx.currentTime+0.25, t0=c0+bar+(SK.ph.pick?(m.bar-SK.ph.pick)*spt:0), now=actx.currentTime, ms=t=>Math.max(0,(t-now)*1000), b0=-(t0-c0)/spt;
+  Object.assign(SK,{state:'count',t0,taps:[],j:null,c0});
+  for(let t=b0,i=0;t<-1e-6;t+=m.beat,i++){ const w=t0+t*spt; rhClick(w,i%(m.bar/m.beat)===0); const n=i%(m.bar/m.beat)+1; rmLitT.push(setTimeout(()=>skSay('Count-in: '+n),ms(w))); }
+  const end=mine||rhMetro()?SK.ph.len*(mine?1:3):0; skClicks(t0,skBeat0(),end);
+  rmLitT.push(setTimeout(()=>{ if(SK&&SK.state==='count'){ SK.state='play'; skSay(mine?'Play':'Start when you’re ready: time runs from your first note'); } },ms(t0-0.3)));
+  if(mine) rmLitT.push(setTimeout(()=>{ if(SK){ SK.state='rate'; renderRead(); } },ms(t0+SK.ph.len*spt+0.4)));
+  else rmLitT.push(setTimeout(()=>{ if(SK&&!SK.taps.length&&SK.state!=='done'){ rmStop(); SK.state='ready'; renderRead(); } },ms(t0+SK.ph.len*3*spt)));
+  renderRead(); skView();
+}
+// while playing, the score starts at the top of the screen, over the keys
+function skView(){ const pg=[...document.querySelectorAll('#rmbody .skpage')].find(x=>x.offsetParent); if(!pg) return; const y=pg.getBoundingClientRect().top; if(y<0||pg.getBoundingClientRect().bottom>innerHeight-(document.querySelector('.skdock')||pg).offsetHeight) scrollTo(0,scrollY+y-10); }
+// a press in time. The first one sets the clock, on the click nearest to it
+function skTap(k,e){
+  if(!SK||SK.state!=='count'&&SK.state!=='play') return; const t=rhNow(e), spt=skSpt(), m=SK.ph.m;
+  if(!SK.taps.length){ const first=skFirst(); let t0=t-first*spt; const n=Math.round((t0-SK.t0)/(m.beat*spt)), g=SK.t0+n*m.beat*spt; if(Math.abs(g-t0)<m.beat*spt/2) t0=g;
+    SK.t0=t0; SK.state='play'; rmStop(); if(rhMetro()) skClicks(t0,skBeat0(),SK.ph.len); skSay('Keep going'); skHands().slice(0,1).forEach(h=>SK.ph[h].on.forEach((n,i)=>rmLitT.push(setTimeout(()=>{ if(SK&&SK.state==='play') skFollow(h+i); },Math.max(0,(t0+n.t*spt-t)*1000))))); rmLitT.push(setTimeout(skFinish,Math.max(0,(t0+SK.ph.len*spt+0.35-t)*1000))); }
+  SK.taps.push({t,k});
+}
+function skFinish(){
+  if(!SK||SK.state!=='play'||view!=='read'||!RMV||RMV.tab!=='score') return; const spt=skSpt()*1000, beat=SK.ph.m.beat*spt, exp=skExp();
+  SK.j=skJudge(exp,SK.taps.map(x=>({t:(x.t-SK.t0)*1000,k:x.k})),beat,SK.mode==='t'); SK.j.exp=exp; skScored(SK.j.pct);
+}
+function skScored(pct){ SK.state='done'; SK.pct=pct; SK.was=skDone(skRec(skPiece(SK.id),SK.i),SK.hand+SK.mode); skSave(skPiece(SK.id),SK.i,SK.hand+SK.mode,pct); rmLitT.forEach(clearTimeout); renderRead(); }
+// the result of each written note: a chord is right when all its keys are
+function skMarks(){ if(SK.mode==='n'&&SK.nst) return SK.nst; if(!SK.j) return null; const o={}; SK.j.exp.forEach((e,i)=>{ const a=o[e.h]||(o[e.h]=[]), s=SK.j.st[i]; if(!a[e.i]||a[e.i]==='ok') a[e.i]=s; }); return o; }
+// notes with no hurry: one moment of the score at a time, all its keys in any order; a wrong key costs that moment
+function skSteps(){ const o=new Map(); skHands().forEach(h=>SK.ph[h].on.forEach((n,i)=>{ const s=o.get(n.t)||{t:n.t,need:[],at:{}}; n.ps.forEach(p=>s.need.push(rmMidi(p))); s.at[h]=i; o.set(n.t,s); })); return [...o.values()].sort((a,b)=>a.t-b.t); }
+function skNotesStart(){ rmStop(); Object.assign(SK,{state:'notes',steps:skSteps(),s:0,left:null,bad:false,wrong:0,nst:{R:[],L:[]}}); SK.left=SK.steps[0].need.slice(); renderRead(); skView(); }
+function skNote(m){
+  const s=SK.steps[SK.s], i=SK.left.indexOf(m); if(i<0){ SK.bad=true; return false; }
+  SK.left=SK.left.filter(x=>x!==m); if(SK.left.length) return true;
+  Object.entries(s.at).forEach(([h,n])=>{ SK.nst[h][n]=SK.bad?'wrong':'ok'; }); if(SK.bad) SK.wrong++; SK.bad=false; SK.s++;
+  if(SK.s>=SK.steps.length){ skScored(Math.floor(100*(SK.steps.length-SK.wrong)/SK.steps.length)); return true; }
+  SK.left=SK.steps[SK.s].need.slice(); skPaint(); return true;
+}
+// the notes read so far and the next one, without drawing the page again
+function skPaint(){ const c=SK.steps[SK.s].at; document.querySelectorAll('#rmbody [data-skn]').forEach(g=>{ const h=g.dataset.skn[0], n=+g.dataset.skn.slice(1), st=SK.nst[h][n]; g.classList.toggle('ok',st==='ok'); g.classList.toggle('bad',st==='wrong'); g.classList.toggle('cur',c[h]===n); }); skSay(`${SK.s} of ${SK.steps.length}`); skFollow(Object.entries(c)[0].join('')); }
+function skFollow(key){ const g=[...document.querySelectorAll(`#rmbody [data-skn="${key}"]`)].find(x=>x.getClientRects().length); if(!g) return; const b=g.ownerSVGElement.getBoundingClientRect(), d=document.querySelector('.skdock'), low=innerHeight-(d?d.offsetHeight:0); if(b.bottom>low||b.top<0) scrollBy(0,b.top-10); }
+const skHeld=new Map();
+function skPress(key,e,id){
+  const h=key[0], m=+key.slice(1), el=document.querySelector(`#rmbody [data-skk="${key}"]`); if(!ensureAudio()) return; if(skHeld.has(id)) skRelease(id);
+  const src=rmVoice(m,actx.currentTime,0.8,20,0.1);
+  let bad=false; if(SK.state==='notes') bad=!skNote(m); else skTap(m,e);
+  const now=document.querySelector(`#rmbody [data-skk="${key}"]`)||el; if(now) now.classList.add(bad?'bad':'on'); skHeld.set(id,{src,key});
+}
+function skRelease(id){ const x=skHeld.get(id); if(!x) return; skHeld.delete(id); document.querySelectorAll(`#rmbody [data-skk="${x.key}"],#rmbody [data-skpad="${x.key}"]`).forEach(e=>e.classList.remove('on','bad'));
+  if(x.src) try{ const now=actx.currentTime, g=x.src._g; rmHold(g.gain,now); g.gain.setTargetAtTime(0,now,0.05); x.src.stop(now+0.35); }catch(e){} }
+function skPad(h,e,id){ if(!ensureAudio()) return; if(SK.state==='ready'){ skStart(); return; } if(skHeld.has(id)) skRelease(id); const src=rmVoice(h==='L'?60:72,actx.currentTime,0.7,20,0.1); skTap(h,e); skHeld.set(id,{src,key:h}); const el=document.querySelector(`#rmbody [data-skpad="${h}"]`); if(el) el.classList.add('on'); }
+// the phrase as written, its notes lit as they sound
+function skListen(){
+  if(!ensureAudio()) return; const go=()=>{ if(!SK||view!=='read') return; rmStop(); const spt=skSpt(), t0=actx.currentTime+0.2;
+    skHands().forEach(h=>SK.ph[h].on.forEach((n,i)=>{ const w=t0+n.t*spt, d=n.d*spt; n.ps.forEach(p=>rmVoice(rmMidi(p),w,h==='L'?0.6:0.85,Math.max(0.05,d*0.92),0.15));
+      const a=(w-actx.currentTime)*1000, q=`#rmbody [data-skn="${h}${i}"]`; rmLitT.push(setTimeout(()=>document.querySelectorAll(q).forEach(e=>e.classList.add('lit')),a),setTimeout(()=>document.querySelectorAll(q).forEach(e=>e.classList.remove('lit')),a+d*950)); }));
+    if(rhMetro()) skClicks(t0,skBeat0(),SK.ph.len); };
+  document.querySelectorAll('#rmbody .skn.lit').forEach(e=>e.classList.remove('lit'));
+  if(RM.set.sound==='piano'&&!rmSampled){ const w=rmLoadPiano(); if(w){ w.then(()=>{ rmSampled=true; go(); }); return; } } go();
+}
+function skSummary(){
+  const j=SK.j; if(SK.mode==='n') return SK.wrong?`${SK.wrong} ${SK.wrong===1?'place':'places'} with a wrong key first, in red`:'Every note right the first time';
+  const c=s=>j.st.filter(x=>x===s).length, l=[['wrong',SK.mode==='r'?'with the other hand':c('wrong')===1?'wrong note':'wrong notes'],['early','early'],['late','late'],['missed','missing']].filter(x=>c(x[0])).map(x=>c(x[0])+' '+x[1]); if(j.extra) l.push(j.extra+' extra');
+  return (l.join(' · ')||'Every note right and on time')+(Math.abs(j.off)>=20?` · a steady delay of ${Math.round(Math.abs(j.off))} ms was allowed for`:'');
+}
+function skScoreHtml(){
+  const p=skPiece(RMV.id); if(!p){ if(!skFail) skFetch(); return `<div class="hint">Loading the scores…</div>`; }
+  if(!SK||SK.id!==RMV.id||SK.i!==RMV.i) SK={id:p.id,i:RMV.i,ph:skPhrase(p,RMV.i),hand:'R',mode:'r',state:'ready'};
+  const r=skRec(p,SK.i), busy=SK.state==='count'||SK.state==='play', step=SK.hand+SK.mode, n=p.ph.length, tick=x=>x?` <span class="sktick">${V_TICK}</span>`:'', done=SK.state==='done';
+  let h=`<div class="vhead"><button type="button" class="btn quiet sm" data-rmact="back">‹ Back</button></div><div class="sktop"><span>${esc(p.by)}</span><span class="skphs" role="group" aria-label="Phrase">${p.ph.map((_,i)=>`<button type="button" class="chip" data-skph="${i}" aria-pressed="${i===SK.i}" aria-label="Phrase ${i+1}">${i+1}${tick(skCount(skRec(p,i))===SK_STEPS.length)}</button>`).join('')}</span></div>`;
+  h+=`<div class="wcard vcard rcard skcard"><div class="chips skch" role="group" aria-label="Hand">${Object.keys(SK_HAND).map(x=>`<button type="button" class="chip" data-skhand="${x}" aria-pressed="${SK.hand===x}" aria-label="${SK_HAND[x]}">${SK_HAND[x].split(' ')[0]}<span class="skwide">&nbsp;${SK_HAND[x].split(' ')[1]}</span>${tick(SK_STEPS.filter(s=>s[0]===x).every(s=>skDone(r,s)))}</button>`).join('')}</div>`;
+  h+=`<div class="chips skch" role="group" aria-label="What to do">${Object.keys(SK_MODE).map(x=>`<button type="button" class="chip" data-skmode="${x}" aria-pressed="${SK.mode===x}">${SK_MODE[x]}${tick(x==='p'?r[SK.hand+'p']:skDone(r,SK.hand+x))}</button>`).join('')}</div>`;
+  h+=`<div class="hint skwhat">${SK_WHAT[SK.mode]}</div>`+skStaffHtml({hand:SK.hand,st:skMarks(),cur:SK.state==='notes'?SK.steps[SK.s].at:null});
+  const bpm=skBpm(p), ready=SK.state==='ready';
+  h+=`<div class="rhmeta"><button type="button" class="btn sm" data-sk="listen" ${busy?'disabled':''}>▶ Listen</button><span class="rhtempo"><button type="button" class="btn sm" data-sktempo="-4" ${busy?'disabled':''} aria-label="Slower">−</button><span class="mono" title="Suggested in the end: ${p.bpm}">${SK.ph.m.unit} = ${bpm}</span><button type="button" class="btn sm" data-sktempo="4" ${busy?'disabled':''} aria-label="Faster">+</button></span></div>`;
+  if(done){ const ok=SK.pct>=SK_PASS, nx=skNext(r), nextPh=SK.i+1<n;
+    h+=`<div class="rsym ${ok?'good':'bad'}">${SK.pct}%</div><div class="rdet">${SK.mode==='p'?'Marked as played on your instrument':esc(skSummary())}</div>`;
+    h+=`<div class="skend"><button type="button" class="btn${ok?'':' primary'}" data-sk="again">Again</button>${nx&&(nx!==step||ok)?`<button type="button" class="btn${ok?' primary':''}" data-skgo="${nx}">Next: ${SK_HAND[nx[0]].toLowerCase()}, ${SK_MODE[nx[1]].toLowerCase()}</button>`:nextPh&&!nx?`<button type="button" class="btn primary" data-skph="${SK.i+1}">Next phrase</button>`:''}</div>${ok?'':`<div class="hint">${SK_PASS}% passes the step. ${SK.mode==='n'?'':'Going slower helps.'}</div>`}`;
+  }else if(SK.state==='rate') h+=`<div class="rhstat" id="skstat">How did it go? Listen, then judge it as strictly as a teacher would.</div><div class="skend"><button type="button" class="btn" data-sk="again">Again</button><button type="button" class="btn rbad" data-skrate="0">Not yet</button><button type="button" class="btn rgood" data-skrate="1">Got it</button></div>`;
+  else{
+    const phone=matchMedia('(pointer:coarse)').matches, keys=phone?'':SK.mode==='r'?(SK.hand==='B'?' On a computer: F for the left hand, J for the right.':' On a computer: the space bar.'):SK.mode==='p'?'':SK.hand==='B'?' Two hands at once need a touch screen.':' On a computer: A S D F… are the white keys from the left, Q W E R… the black ones.';
+    const say=SK.state==='notes'?`${SK.s} of ${SK.steps.length}`:ready?(SK.mode==='n'?'The note to press is marked. Keys give no name but C.':SK.mode==='p'?'One bar of count-in, then play.':'One bar of count-in; time runs from your first note.')+keys:SK.state==='count'?'Count-in':SK.taps.length?'Keep going':'Start when you’re ready';
+    h+=`<div class="rhstat skstat" id="skstat" aria-live="polite">${say}</div>`;
+    if(ready) h+=`<button type="button" class="btn primary skgo" data-sk="start">Start</button>`;
+    h+='<div class="skdock">';
+    if(SK.mode==='r'&&!ready) h+=`<div class="skpads">${(SK.hand==='B'?['L','R']:[SK.hand]).map(x=>`<button type="button" class="rhpad" data-skpad="${x}">${SK.hand==='B'?(x==='L'?'Left':'Right'):'Tap'}</button>`).join('')}</div>`;
+    else if(SK.mode!=='p'&&SK.mode!=='r') h+=skHands().map(skKeysHtml).join('');
+    h+='</div>';
+    if(!ready) h+=`<button type="button" class="btn sm rhover" data-sk="stop">Stop</button>`;
+  }
+  h+=`</div><div class="hint skcred">${esc(p.title)}, bars ${SK.ph.bar0} on. Typeset by ${esc(p.who)}, <a href="https://github.com/MutopiaProject/MutopiaProject/tree/master/ftp/${p.path}" target="_blank" rel="noopener">Mutopia Project</a>, ${p.lic==='CC0'?'<a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a>':'<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>'}. Changed here: cut into phrases, without ornaments, slurs and fingerings${p.arr?', with the outer voices only':''}${p.lic==='CC0'?'':'; this version has the same licence'}.</div>`;
+  return h;
+}
+function skReset(x){ rmStop(); skHeld.clear(); Object.assign(SK,{state:'ready',j:null,nst:null,taps:[],steps:null},x||{}); renderRead(); }
+function skClick(t){
+  const d=t.dataset, p=SK&&skPiece(SK.id);
+  if(d.skopen){ const q=skPiece(d.skopen), i=q.ph.findIndex((_,k)=>skNext(skRec(q,k))); skOpen(q.id,i<0?0:i); return; }
+  if(d.sk==='retry'){ skFetch(); renderRead(); return; } if(!SK) return;
+  if(d.skph!=null){ skOpen(SK.id,+d.skph,true); return; }
+  if(d.skhand){ skReset({hand:d.skhand}); return; } if(d.skmode){ skReset({mode:d.skmode}); return; } if(d.skgo){ skReset({hand:d.skgo[0],mode:d.skgo[1]}); return; }
+  if(d.sktempo){ RM.set.skb=Object.assign({},RM.set.skb,{[p.id]:Math.max(24,Math.min(160,skBpm(p)+ +d.sktempo))}); RM.set.t=Date.now(); rmSave(); rmStop(); renderRead(); return; }
+  if(d.skrate!=null){ if(d.skrate==='1') skScored(100); else{ skSave(p,SK.i,SK.hand+'p',0); skReset(); } return; }
+  if(d.sk==='listen') skListen(); else if(d.sk==='stop') skReset(); else if(d.sk==='start'||d.sk==='again'){ if(SK.mode==='n') skNotesStart(); else skStart(); }
 }
 function rmModeHtml(){
   const m=RM.set.mode, n=mode=>rmDueCap(mode);
@@ -13685,6 +13967,8 @@ function renderRead(){
   let h;
   if(RMV&&RMV.tab==='card'){ $('rmprompt').textContent=rmTitle(rmCard(RMV.k)); h=rmCardViewHtml(); }
   else if(RMV&&RMV.tab==='lesson'){ $('rmprompt').textContent=RM_LESSON[RMV.id].title; h=rmLessonHtml(); }
+  else if(RMV&&RMV.tab==='scores'){ $('rmprompt').textContent='Scores'; h=skListHtml(); }
+  else if(RMV&&RMV.tab==='score'){ const p=skPiece(RMV.id); $('rmprompt').textContent=p?p.title:'Scores'; h=skScoreHtml(); }
   else if(RMV&&RMV.tab==='learn'){ $('rmprompt').textContent='Learn'; h=rmLearnHtml(); }
   else if(RMV&&RMV.tab==='songs'){ $('rmprompt').textContent='Songs for each interval'; h=rmSongsHtml(); }
   else if(RMV&&RMV.tab==='ivs'){ $('rmprompt').textContent='Intervals one by one'; h=rmIvsHtml(); }
@@ -13766,6 +14050,9 @@ $('rmbody').addEventListener('click',e=>{
   if(t.hasAttribute('data-rmtap')){ if(RT&&RT.phase==='ask') rmReveal(); else rmJudge(true); }
 });
 $('rmbody').addEventListener('pointerdown',e=>{ if(e.target.closest('[data-rhpad]')){ e.preventDefault(); rhTap(e); } });
+$('rmbody').addEventListener('pointerdown',e=>{ const t=e.target.closest('[data-skk],[data-skpad]'); if(!t||!SK) return; e.preventDefault(); if(t.releasePointerCapture&&t.hasPointerCapture&&t.hasPointerCapture(e.pointerId)) t.releasePointerCapture(e.pointerId); if(t.dataset.skk) skPress(t.dataset.skk,e,e.pointerId); else skPad(t.dataset.skpad,e,e.pointerId); });
+['pointerup','pointercancel'].forEach(n=>addEventListener(n,e=>{ if(skHeld.size) skRelease(e.pointerId); })); addEventListener('keyup',e=>{ if(skHeld.size) skRelease(e.code); });
+$('rmbody').addEventListener('click',e=>{ const t=e.target.closest('[data-skopen],[data-sk],[data-skph],[data-skhand],[data-skmode],[data-skgo],[data-sktempo],[data-skrate]'); if(t){ e.stopPropagation(); skClick(t); } },true);
 addEventListener('pointerup',e=>{ if(rhHeld) rhHoldEnd(e); }); addEventListener('pointercancel',e=>{ if(rhHeld) rhHoldEnd(e); });
 addEventListener('keyup',e=>{ if(e.key===' '&&rhHeld) rhHoldEnd(e); });
 $('rmbody').addEventListener('click',e=>{
@@ -13794,6 +14081,9 @@ $('rmsettings').addEventListener('change',e=>{
 document.addEventListener('keydown',e=>{
   if(view!=='read'||review||e.metaKey||e.ctrlKey||e.altKey) return; const tg=e.target&&e.target.tagName; if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT') return;
   if(e.key==='Escape'){ if(RMV) navBack(rmBack); return; }
+  if(SK&&RMV&&RMV.tab==='score'){ if(e.repeat){ if(skHeld.has(e.code)) e.preventDefault(); return; } const on=SK.state==='count'||SK.state==='play';
+    if(SK.mode==='r'&&on){ const h=SK.hand==='B'?{KeyF:'L',KeyJ:'R'}[e.code]:e.code==='Space'?SK.hand:null; if(h){ e.preventDefault(); skPad(h,e,e.code); } }
+    else if(SK.mode==='n'||SK.mode==='t'){ const m=skPcMap()[e.code]; if(m!=null){ e.preventDefault(); skPress(SK.hand+m,e,e.code); } } return; }
   if(RMV||!RT) return; const c=rmCard(RT.k);
   if(c.kind==='rhythm'){ const r=RT.rh||{};
     if(e.key===' '&&r.state!=='done'){ e.preventDefault(); if(!e.repeat) rhTap(e); }

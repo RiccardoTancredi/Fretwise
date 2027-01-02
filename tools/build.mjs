@@ -43,7 +43,7 @@ ${bodyPart}
 await rm(at('dist'), { recursive: true, force: true });
 await mkdir(at('dist'), { recursive: true });
 await cp(at('web'), at('dist'), { recursive: true });
-for (const f of ['puzzles.json', 'paintings.json', 'es-quiz.json']) {
+for (const f of ['puzzles.json', 'paintings.json', 'es-quiz.json', 'scores.json']) {
   if (await exists('data/' + f)) await cp(at('data/' + f), at('dist/' + f));
   else console.warn(`data/${f} is missing: that section will say it isn't available yet`);
 }
@@ -60,7 +60,7 @@ await writeFile(at('dist/access.js'), accessJs);
 console.log(fullIds.length ? `full app for ${new Set(fullIds).size} accounts` : process.env.CI ? 'no Account IDs given: everyone sees the music sections only' : 'local build: every section shown');
 // a new service-worker version whenever anything it keeps changes, so phones pick up updates; the page carries it too
 const h = createHash('sha256').update(page).update(code).update(accessJs);
-for (const f of ['web/native.js', 'web/platform.js', 'web/account-storage.js', 'web/firebase-config.js', 'web/manifest.webmanifest', 'web/sw.js', 'data/puzzles.json', 'data/es-quiz.json', 'data/paintings.json']) if (await exists(f)) h.update(await readFile(at(f)));
+for (const f of ['web/native.js', 'web/platform.js', 'web/account-storage.js', 'web/firebase-config.js', 'web/manifest.webmanifest', 'web/sw.js', 'data/puzzles.json', 'data/es-quiz.json', 'data/scores.json', 'data/paintings.json']) if (await exists(f)) h.update(await readFile(at(f)));
 const hash = h.digest('hex').slice(0, 12);
 await writeFile(at('dist/index.html'), page.replace('app.js?v=__BUILD__', 'app.js?v=' + hash).replace('<meta name="theme-color"', `<meta name="fretwise-version" content="${hash}">
 <meta name="theme-color"`));
