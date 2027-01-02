@@ -3005,6 +3005,7 @@ function showHome(){
   $('home').hidden=false; $('main').hidden=true; $('modes').hidden=true; $('instBtn').hidden=true; $('chessMain').hidden=true; $('chessModes').hidden=true; $('wordsMain').hidden=true; $('paintMain').hidden=true; $('readMain').hidden=true; $('conjMain').hidden=true;
   renderHome();
   const last=document.querySelector(`.pick[data-inst="${S.lastView||S.inst}"]`); if(last) last.focus({preventScroll:true});
+  if(window.fretwiseHome) window.fretwiseHome();   // web/platform.js: a newer version, if there is one, starts here
 }
 // Back goes one screen back. Opening a section is a step in the browser history, and so is each screen
 // inside it (a gallery, a painting, a word list, a word, an opening line, a picture shown large), so the

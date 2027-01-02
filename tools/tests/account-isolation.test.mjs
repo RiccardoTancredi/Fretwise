@@ -68,6 +68,7 @@ async function platform(initialUid = 'owner', waitForAuth = Promise.resolve(), o
     context.Notification={permission:'granted'}; context.PushManager=function(){};
     context.navigator.serviceWorker={addEventListener(){},ready:Promise.resolve({showNotification:async(title,config)=>notifications.push({title,config})})};
   }
+  if(options.worker) options.worker(context);
   if(options.native){ const told=[], plans=[]; context.setInterval=()=>0; context.fwNative={version:'1.0.7',reminders:true,told,plans,tell:(w,m)=>{ told.push(w); if(m&&m.plan) plans.push(m.plan); },ask:async w=>{ told.push(w); const a=options.native[w]; if(a instanceof Error) throw a; return a||{}; }}; }
   context.window = context; context.self = context;
   vm.createContext(context); vm.runInContext(storageCode, context);
@@ -203,4 +204,19 @@ test('in the Android app the phone rings the reminder: it gets the plan once rem
   assert.equal(p.writes.filter(w => w.path.endsWith('/push')).length, 0);   // no browser address is registered
   await p.context.testPush.signOut();
   assert.equal(p.context.fwNative.plans.at(-1).on, false); assert.ok(p.context.fwNative.told.includes('signOut'));
+});
+
+test('a newer version waits while a section is open, and starts on going back to the home screen', async () => {
+  let home = true, arrive; const on = {};
+  const p = await platform('owner', undefined, { worker(c) {
+    c.document.addEventListener = (ev, f) => { (on[ev] = on[ev] || []).push(f); };
+    c.navigator.serviceWorker = { controller: {}, addEventListener: (_, f) => { arrive = f; }, ready: new Promise(() => {}) };
+    c.fretwiseApp = { atHome: () => home };
+  } });
+  await p.ready(); const tick = () => new Promise(r => setTimeout(r, 5));
+  p.context.fretwiseHome(); await tick(); assert.equal(p.reloads, 0, 'nothing new, nothing happens');
+  for (const f of on.pointerdown) f();
+  home = false; arrive(); await tick(); assert.equal(p.reloads, 0, 'not in the middle of an exercise');
+  home = true; p.context.fretwiseHome(); await tick(); assert.equal(p.reloads, 1);
+  p.context.fretwiseHome(); await tick(); assert.equal(p.reloads, 1, 'only once');
 });

@@ -17,7 +17,7 @@ window.FW_WEB=true;
 // the last look chosen here, before anything is drawn (the app sets it again when it starts)
 try{ const l=window.localStorage.getItem('fretwise.look')||(NATIVE&&typeof NATIVE.dark==='boolean'?(NATIVE.dark?'dark':'light'):''); if(l) document.documentElement.dataset.theme=l; }catch(e){}
 
-let F=null, authKnown=!CONFIGURED, sessionUid, active=false, LOCAL;
+let F=null, authKnown=!CONFIGURED, sessionUid, active=false, LOCAL, newer=false;   // newer: a later version is on the device, waiting to start
 // Whose page this is, as of the last visit: it opens at once with that account's saves on this device, while
 // Google checks the account over the network. A different answer reloads the page with the right account.
 const SESSION='fretwise.session';
@@ -245,23 +245,28 @@ const hh=h=>String(h).padStart(2,'0')+':00';
 let installEvt=null;
 window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); installEvt=e; renderDialog(); });
 // The page opens from the copy on the device (sw.js), and a newer version is fetched meanwhile. When it is in,
-// the page starts again with it: at once if the home screen hasn't been touched yet, otherwise when the app is
-// left on the home screen. In the middle of anything it waits for the next opening.
+// the page starts again with it: at once if the home screen hasn't been touched yet, otherwise on going back to the
+// home screen or leaving the app there. Inside a section it never does by itself: an Update button shows at the top.
+// (A phone keeps an app running for days, so "the next opening" may never come.)
 if('serviceWorker' in navigator){
-  const SW=navigator.serviceWorker; let had=!!SW.controller, newer=false, touched=false, reg=null, asked=Date.now();
-  const swap=()=>{ const app=window.fretwiseApp; if(newer&&active&&app&&app.atHome()&&!(dlg&&dlg.open)&&(document.hidden||!touched)){ newer=false; location.reload(); } };
+  const SW=navigator.serviceWorker; let had=!!SW.controller, touched=false, reg=null, asked=Date.now();
+  const swap=arrived=>{ const app=window.fretwiseApp; if(newer&&active&&app&&app.atHome()&&!(dlg&&dlg.open)&&(document.hidden||!touched||arrived===true)){ newer=false; location.reload(); } };
+  window.fretwiseHome=()=>{ if(newer) setTimeout(swap,0,true); };   // src/app.html, on showing the home screen
   for(const ev of ['pointerdown','keydown']) document.addEventListener(ev,()=>{ touched=true; },true);
-  SW.addEventListener('controllerchange',()=>{ if(had){ newer=true; swap(); } had=true; });
+  SW.addEventListener('controllerchange',()=>{ if(had){ newer=true; swap(); if(newer) renderAcct(); } had=true; });
   window.addEventListener('load',()=>{ SW.register('sw.js').then(r=>{ reg=r; if(had) return r.update(); }).catch(()=>{}); });   // asked for: on its own the browser may take minutes
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden) return swap();
-    // left open for hours, as phones do with apps: look for a newer version on coming back
-    if(reg&&Date.now()-asked>36e5){ asked=Date.now(); reg.update().catch(()=>{}); }
+    touched=false; swap();
+    // left open, as phones do with apps: look for a newer version on coming back
+    if(reg&&Date.now()-asked>6e5){ asked=Date.now(); reg.update().catch(()=>{}); }
   });
 }
 
 /* ---------- UI: account button in the header and a dialog ---------- */
 const css=`
+.acct{display:flex;flex-wrap:wrap;gap:8px}
+.inst-btn.upd{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .acct-btn{display:flex;align-items:center;gap:8px}
 .acct-btn .av{width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:.75rem;font-weight:800;overflow:hidden}
 .acct-btn .av img{width:100%;height:100%;object-fit:cover}
@@ -285,11 +290,12 @@ function toast(t){ const d=document.createElement('div'); d.className='fw-toast'
 
 function renderAcct(){
   const el=document.getElementById('acct'); if(!el) return;
-  if(!CONFIGURED||!authKnown){ el.innerHTML=''; return; }
+  const up=newer?'<button type="button" class="inst-btn upd" data-fw="update" title="A new version is ready">Update</button>':'';
+  if(!CONFIGURED||!authKnown){ el.innerHTML=up; return; }
   const u=me();
-  if(!u){ el.innerHTML='<button type="button" class="inst-btn" data-fw="signin">Sign in</button>'; return; }
+  if(!u){ el.innerHTML=up+'<button type="button" class="inst-btn" data-fw="signin">Sign in</button>'; return; }
   const name=(u.displayName||u.email||'Account').split(' ')[0];
-  el.innerHTML=`<button type="button" class="inst-btn acct-btn" data-fw="open" aria-label="Account and reminders"><span class="av">${u.photoURL?`<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">`:esc(name[0])}</span>${esc(name)}</button>`;
+  el.innerHTML=up+`<button type="button" class="inst-btn acct-btn" data-fw="open" aria-label="Account and reminders"><span class="av">${u.photoURL?`<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">`:esc(name[0])}</span>${esc(name)}</button>`;
 }
 function openDialog(){
   if(!dlg){
@@ -359,7 +365,7 @@ function onDlgChange(e){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('#acct [data-fw]'); if(!b) return;
-  if(b.dataset.fw==='signin') signIn(); else openDialog();
+  if(b.dataset.fw==='update') location.reload(); else if(b.dataset.fw==='signin') signIn(); else openDialog();
 });
 document.addEventListener('DOMContentLoaded',renderAcct);
 })();
