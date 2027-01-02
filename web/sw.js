@@ -3,7 +3,7 @@ const VERSION='__BUILD__';
 const CACHE='fretwise-'+VERSION, RUNTIME='fretwise-runtime', PICS='fretwise-pics', FAV='fretwise-fav', SOUNDS='fretwise-sounds';
 // the page and its scripts go together: all of one version, or the update waits
 const CORE=['index.html','native.js','platform.js','account-storage.js','firebase-config.js','access.js','app.js?v='+VERSION];
-const SHELL=['./',...CORE,'manifest.webmanifest','puzzles.json','paintings.json','icons/icon-192.png','icons/badge-96.png'];
+const SHELL=['./',...CORE,'manifest.webmanifest','puzzles.json','paintings.json','es-quiz.json','icons/icon-192.png','icons/badge-96.png'];
 // what the page needs from elsewhere before it can be drawn (as in src/app.html), with the fonts named in the style sheet
 const FONTS='https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Mono:wght@500;600&display=swap';
 const CHESS='https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.js';

@@ -897,6 +897,29 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .rdone .btn svg{width:16px;height:16px;vertical-align:-3px}
 .readart{display:flex;align-items:center;height:96px;color:var(--ink)}
 .readart .rstaff{width:auto;max-width:100%;height:100%}
+/* Quiz: nothing moves between the question and the answer */
+.qzgames{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+.qzgame{display:flex;align-items:center;border:1px solid var(--line);border-radius:16px;background:var(--surface-2);padding-right:8px}
+.qzgame:hover{border-color:var(--accent)}
+.qzplay{flex:1;min-width:0;display:flex;align-items:center;gap:10px;justify-content:space-between;padding:14px 8px 14px 16px;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.qzplay>span:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.qzplay b{font-family:var(--font-display);font-size:1.15rem;font-weight:800}.qzplay small{color:var(--muted);font-size:.85rem}
+.qzcard{box-sizing:border-box;min-height:132px;padding:14px 18px;justify-content:center}
+.qzs{font-size:clamp(1.2rem,4.6vw,1.5rem);line-height:1.5;text-wrap:balance}
+.qzgap{display:inline-block;min-width:3.4em;border-bottom:2px solid var(--muted);line-height:1.15;text-align:center}
+.qzgap:empty::before{content:'\00a0'}
+.qzgap.ok{color:var(--good);border-color:var(--good)}
+.qztools{display:flex;align-items:center;gap:4px}.qztools .hint{flex:1;margin:0}
+.qzopts{display:grid;gap:8px;grid-template-columns:1fr 1fr}
+.qzopts .opt{justify-content:center;text-align:center;align-items:center;min-height:54px;font-weight:700;font-size:1.05rem;overflow-wrap:anywhere}
+.qzwhy{min-height:186px}
+.qzbox p{margin:0 0 6px}.qzbox.no{background:color-mix(in srgb,var(--bad) 11%,transparent)}
+.qzen{color:var(--muted)}.qzsrc{font-size:.75rem;color:var(--muted)}
+.qzmean{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}.qzmean .on b{color:var(--good)}
+.qzdiff{font-size:.8rem;color:var(--warn);font-weight:700}
+.qzh{margin:18px 0 6px;font-size:1.2rem}
+.qzuse{border:1px solid var(--line);border-radius:14px;background:var(--surface-2);padding:10px 14px;margin:8px 0;line-height:1.5}
+.qzuse p{margin:2px 0 4px}.qzuse ul{margin:4px 0 0;padding-left:18px}.qzuse li{margin:4px 0}.qzuse li small{display:block;color:var(--muted)}
 .vlangs{display:flex;flex-direction:column;gap:10px}
 .vlang{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--surface-2);font:inherit;color:inherit;text-align:left;cursor:pointer}
 .vlang:not(.soon):hover{border-color:var(--accent)}
@@ -2267,7 +2290,7 @@ async function connectRuns(){
     if(!db||!user) return;
     const uid=await user.id(); if(!uid||connectedUid===uid) return;
     connectedUid=uid;
-    connectChess(db,uid); connectWords(db,uid); connectVerbs(db,uid); connectRead(db,uid); connectActivity(db,uid); connectPaint(db,uid); connectFretboard(db,uid); connectLichess(db,uid); connectExHistory(db,uid); connectRounds(db,uid);
+    connectChess(db,uid); connectWords(db,uid); connectVerbs(db,uid); connectQuiz(db,uid); connectRead(db,uid); connectActivity(db,uid); connectPaint(db,uid); connectFretboard(db,uid); connectLichess(db,uid); connectExHistory(db,uid); connectRounds(db,uid);
     const ref=db.doc('data/users/'+uid+'/fretwise');
     const snap=await ref.get();
     const d=snap.exists?snap.data():null;
@@ -10788,6 +10811,8 @@ function vbBack(){
   if(vToLangs){ vToLangs=false; VBV=null; }
   else if(VBV&&VBV.tab==='verb'&&VBV.stack&&VBV.stack.length){ const from=VBV.one, s=VBV.stack.pop(); VBV.one=s.one; VBV.g=s.g; VBV.scroll=s.one?null:from; renderConj(); if(s.one) scrollTo(0,0); return; }
   else if(VBV&&VBV.tab==='verb') VBV={tab:VBV.back};
+  else if(VBV&&VBV.guide){ const at=VBV.at||0; VBV={tab:'quiz'}; renderConj(); scrollTo(0,at); return; }
+  else if(VBV&&VBV.tab==='quiz'&&QR) QR=null;
   else if(VBV&&VBV.tab!=='train') VBV={tab:'train'};
   else VBV=null;
   if(VBV&&VBV.tab==='train'&&!VT) vNew();
@@ -10802,8 +10827,8 @@ function vGoTab(tab){
   VBV={tab}; renderConj(); scrollTo(0,0);
 }
 function vTabsHtml(){
-  const due=trDue().length;
-  return `<div class="vhead"><div class="chips" role="tablist" aria-label="Verbs">${[['train','Train'],['tr',`Translate${due?` <span class="rdue" title="${due} ${due===1?'word':'words'} to review">${due}</span>`:''}`],['verbs','Verbs'],['rules','Rules'],['hist','History']].map(o=>`<button type="button" class="chip" role="tab" data-vbtab="${o[0]}" aria-selected="${VBV.tab===o[0]}" aria-pressed="${VBV.tab===o[0]}">${o[1]}</button>`).join('')}</div><button type="button" class="btn quiet sm" data-vbact="close">Languages</button></div>`;
+  const due=trDue().length, qd=VL==='es'?qzDueAll():0;
+  return `<div class="vhead"><div class="chips" role="tablist" aria-label="Verbs">${[['train','Train'],['tr',`Translate${due?` <span class="rdue" title="${due} ${due===1?'word':'words'} to review">${due}</span>`:''}`],...(VL==='es'?[['quiz',`Quiz${qd?` <span class="rdue" title="${qd} to review">${qd}</span>`:''}`]]:[]),['verbs','Verbs'],['rules','Rules'],['hist','History']].map(o=>`<button type="button" class="chip" role="tab" data-vbtab="${o[0]}" aria-selected="${VBV.tab===o[0]}" aria-pressed="${VBV.tab===o[0]}">${o[1]}</button>`).join('')}</div><button type="button" class="btn quiet sm" data-vbact="close">Languages</button></div>`;
 }
 // a covered card: say the form out loud, tap to see it, tap again for the next one, up to the daily goal
 function vTrainHtml(){
@@ -10977,6 +11002,217 @@ document.addEventListener('keydown',e=>{
   else if(VTR.phase==='quiz'&&VTR.q.shown&&(e.key==='1'||e.key==='2')){ e.preventDefault(); trJudge(e.key==='2'); }
   else if(VTR.phase==='study'&&(e.key==='ArrowRight'||e.key===' ')){ e.preventDefault(); if(VTR.i<VTR.group.length-1) trGo(VTR.i+1); else trCheck(); }
   else if(VTR.phase==='study'&&e.key==='ArrowLeft'){ e.preventDefault(); trGo(VTR.i-1); }
+});
+/* ---------- Quiz (Spanish only): five games on real sentences and on the app's own verbs ---------- */
+// por or para, ser or estar, the subjunctive: sentences written by native speakers on Tatoeba, read one by one, with the
+// reason for each answer as a letter (data/es-quiz.json). Gender: nouns checked on Wikidata and Wiktionary. Look-alike
+// verbs: worked out here from the verb list. Every question has its own review after 1, 3, 7, 30 and 90 days; missed, it
+// comes back at the end of the round and tomorrow. Its own progress, apart from Train and its daily goal.
+const QZ_KEY='fretwise.quiz', QZ_ROUND=15;
+const QZ_GAMES=[
+  {id:'por',name:'Por or para',sub:'Two words for one “per”'},
+  {id:'ser',name:'Ser or estar',sub:'Two verbs for one “essere”'},
+  {id:'sub',name:'Subjunctive',sub:'Or is it the indicative?'},
+  {id:'gen',name:'Gender of nouns',sub:'El or la, above all where Italian differs'},
+  {id:'rim',name:'Look-alike verbs',sub:'One letter apart, another meaning'}];
+const QZ_G=Object.fromEntries(QZ_GAMES.map(g=>[g.id,g]));
+// why an answer is right: letter -> [name, reason]. In the order of the guide
+const QZ_WHY={
+  por:{c:['Cause','the reason behind something: because of, out of.'],a:['By whom','who or what does the action in a passive sentence.'],p:['Through, along, around','movement through a place, or a vague “somewhere around”.'],
+    t:['How long, which part of the day','a duration, or <i>por la mañana, por la noche</i>.'],m:['By what means','the channel: by phone, by post, by sea.'],x:['Exchange and price','what you give or get in return.'],b:['On behalf of, in favour of','in someone’s place, for their sake, or on their side.'],
+    r:['Per, times','a rate, or a multiplication.'],i:['Still to be done','<i>quedar por, estar por</i> + infinitive.'],v:['The verb asks for it','<i>preocuparse por, preguntar por, luchar por, interesarse por</i>…'],f:['Set phrase','<i>por favor, por fin, por supuesto, por ejemplo, por eso, por qué</i>… are learned whole.']},
+  para:{g:['Purpose','in order to: <i>para</i> + infinitive, or what something is meant to achieve.'],d:['For whom, for what','who receives it, or what it is meant for.'],w:['Direction','where someone is heading.'],l:['Deadline','by when, or for which moment.'],
+    o:['Opinion and comparison','<i>para mí</i> = in my view; or measured against what you would expect.'],e:['Enough, too much','<i>demasiado… para, suficiente… para</i>: what it is too much or enough for.'],f:['Set phrase','<i>para siempre, para nada, para qué</i>… are learned whole.']},
+  ser:{i:['Who or what it is','identity, profession, definition: <i>ser</i> links it to a noun.'],q:['What it is like','a quality that describes it, not the state it happens to be in.'],o:['Origin, owner, material','<i>ser de</i>, and possessives: <i>es mío</i>.'],t:['Time and dates','hours, days, “it is time to”.'],
+    n:['It is easy, true, important…','a judgement on a fact: <i>es</i> + adjective + infinitive or <i>que</i>.'],p:['Passive','<i>ser</i> + participle: the action itself, often with <i>por</i>.'],e:['Where an event takes place','things are somewhere with <i>estar</i>, but events take place with <i>ser</i>.']},
+  estar:{l:['Where it is','the position of a person or a thing, even a permanent one.'],g:['Happening right now','<i>estar</i> + gerund.'],r:['The result of something','<i>estar</i> + participle or adjective: the state after it has happened.'],s:['How it is now','a state, a mood, health: how someone or something is, not what it is.'],x:['Set phrase','<i>estar de acuerdo, de vacaciones, a punto de, listo</i> (ready)… are learned whole.']},
+  subj:{w:['Wish, request, hope','someone wants, asks, hopes or needs <b>someone else</b> to do it; also <i>ojalá</i>.'],e:['Feeling about it','joy, fear, regret, surprise + <i>que</i>.'],d:['Doubt, denied belief','<i>no creo que, no pienso que, dudo que</i>.'],m:['Puede que','“maybe” said with <i>puede que</i> always takes it.'],i:['Judgement','<i>es importante, posible, mejor, una lástima</i> + <i>que</i>.'],
+    t:['Not happened yet','<i>cuando, hasta que, en cuanto</i> about the future.'],p:['Purpose, condition, as if','<i>para que, sin que, a menos que, como si</i>.'],r:['Unknown or non-existent','someone or something you are looking for, or that may not exist.']},
+  ind:{B:['Belief stated','<i>creo que, parece que, pienso que</i>, without <i>no</i>: you are stating something.'],K:['Known or reported fact','<i>sé que, dice que, está claro que</i>.'],H:['Habit or past with cuando','it happens regularly, or already happened.'],C:['Cause','<i>porque</i> gives a real reason.']}
+};
+// the sheets behind the book: for each game its sides [title, which answer, reasons], and what else to know
+const QZ_GUIDE={
+  por:{sides:[['Por','por','por'],['Para','para','para']],more:['Rule of thumb: <b>por</b> looks back, at the cause; <b>para</b> looks ahead, at the goal. <i>Lo hago por ti</i>: because of you, for your sake. <i>Lo hago para ti</i>: it is for you to have.','Italian <i>per</i> covers both, so don’t translate: ask whether it is a cause or a goal. Italian <i>da</i> in a passive is <b>por</b>.']},
+  ser:{sides:[['Ser','ser','ser'],['Estar','estar','estar']],more:['“Permanent or temporary” often fails: <i>está muerto</i>, <i>Madrid está en España</i>. Ask instead: what it is (<b>ser</b>), or how and where it is (<b>estar</b>)?','Some adjectives change meaning: <i>ser listo</i> clever, <i>estar listo</i> ready · <i>ser malo</i> bad, <i>estar malo</i> ill · <i>ser aburrido</i> boring, <i>estar aburrido</i> bored · <i>ser rico</i> rich, <i>estar rico</i> tasty · <i>ser verde</i> green, <i>estar verde</i> unripe.','Italian says <i>è chiuso, è stanco, è a casa</i>: in Spanish all three take <b>estar</b>.']},
+  sub:{sides:[['Subjunctive','s','subj'],['Indicative','i','ind']],more:['Two different subjects: <i>quiero <b>que vengas</b></i>. The same one: the infinitive, <i>quiero venir</i>.','Careful, coming from Italian: <i>creo che sia</i> is <b>creo que es</b>. The subjunctive comes only with the negation, <i>no creo que sea</i>.','And <i>quando arriverai</i>, with a future, is <b>cuando llegues</b>.','Some contexts take both, with a change of meaning (<i>aunque, quizás, tal vez</i>): they are left out of this game.']},
+  gen:{more:[]},rim:{more:[]}
+};
+let QZ={p:{},t:{},upd:0}, quizDoc=null, qzData=null, qzLoading=null, qzFail=false, QR=null, qzWriting=false, qzAgain=false;
+function qzLoad(){ try{ const x=JSON.parse(LOCAL.getItem(QZ_KEY)||'null'); if(x&&x.p) QZ={p:x.p,t:x.t||{},upd:x.upd||0}; }catch(e){} }
+function qzStore(){ try{ LOCAL.setItem(QZ_KEY,JSON.stringify(QZ)); }catch(e){} }
+function qzSave(){ QZ.upd=Date.now(); qzStore(); pushQuiz(); }
+async function pushQuiz(){
+  if(!quizDoc) return; if(qzWriting){ qzAgain=true; return; } qzWriting=true;
+  // one text, so the many questions don't each become an index entry
+  try{ await quizDoc.set({z:JSON.stringify({p:QZ.p,t:QZ.t}),upd:QZ.upd,v:1}); }catch(e){}
+  qzWriting=false; if(qzAgain){ qzAgain=false; pushQuiz(); }
+}
+function mergeQuiz(d){
+  if(!d||!d.z) return; const x=JSON.parse(d.z);
+  Object.entries(x.p||{}).forEach(([k,v])=>{ const m=QZ.p[k]; if(!m||(v.last||0)>(m.last||0)) QZ.p[k]=v; });
+  Object.entries(x.t||{}).forEach(([k,t])=>{ if(t>(QZ.t[k]||0)) QZ.t[k]=t; });
+  QZ.upd=Math.max(QZ.upd,d.upd||0);
+}
+async function connectQuiz(db,uid){
+  try{
+    const ref=db.doc('data/users/'+uid+'/quiz'), s=await ref.get(), d=s.exists?s.data():null, lu=QZ.upd;
+    mergeQuiz(d); quizDoc=ref; qzStore(); if(lu&&(!d||lu>(d.upd||0))) await pushQuiz();
+    ref.onSnapshot(sn=>{ const x=sn.exists?sn.data():null; if(!x||x.upd===QZ.upd) return; try{ mergeQuiz(x); }catch(e){ return; } qzStore(); if(view==='conj'&&VBV&&VBV.tab==='quiz'&&!QR) renderConj(); },()=>{});
+  }catch(e){}
+}
+function qzFetch(){
+  if(qzData) return Promise.resolve(qzData);
+  if(!qzLoading){ qzFail=false; qzLoading=fetch('es-quiz.json').then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); }).then(d=>{ qzData=d; })
+    .catch(()=>{ qzFail=true; }).then(()=>{ qzLoading=null; if(view==='conj'&&VBV&&VBV.tab==='quiz') renderConj(); }); }
+  return qzLoading;
+}
+/* ---------- start of look-alike verbs ---------- */
+// verbs one letter apart (one changed, added, dropped), with other meanings in Italian: share a spelling with one letter taken out
+const qzWords=it=>new Set(it.toLowerCase().replace(/\(.*?\)/g,' ').split(/[^a-zàèéìòù]+/).filter(w=>w.length>3));
+function qzTwins(verbs){
+  const cut=(w,n)=>{ let s=new Set([w]); for(let i=0;i<n;i++){ const t=new Set(s); s.forEach(x=>{ for(let k=0;k<x.length;k++) t.add(x.slice(0,k)+x.slice(k+1)); }); s=t; } return s; };
+  const list=verbs.filter(v=>!/\s/.test(v.inf)), means=new Map(list.map(v=>[v.inf,qzWords(v.it)])), near=(a,b)=>{ for(const w of means.get(a)) if(means.get(b).has(w)) return false; return true; };
+  const by=n=>{ const m={}; list.forEach(v=>cut(v.inf,n).forEach(c=>{ (m[c]||(m[c]=[])).push(v.inf); })); return m; };
+  const one=by(1), two=by(2), out={};
+  const friends=(v,m,n)=>{ const s=new Set(); cut(v.inf,n).forEach(c=>(m[c]||[]).forEach(x=>{ if(x!==v.inf&&near(v.inf,x)) s.add(x); })); return [...s]; };
+  list.forEach(v=>{ const a=friends(v,one,1); if(!a.length) return; const b=friends(v,two,2).filter(x=>a.indexOf(x)<0&&Math.abs(x.length-v.inf.length)<2); if(a.length+b.length>=2) out[v.inf]=[a,b]; });
+  return out;
+}
+/* ---------- end of look-alike verbs ---------- */
+let qzTw=null;
+const qzTwin=()=>qzTw||(qzTw=qzTwins(V_LANGS.es.verbs));
+const qzItal=it=>/^(il|lo) /.test(it)?'m':/^la /.test(it)?'f':'';
+// a game's questions: key -> {answer, other(s), ...}
+let qzPool={};
+function qzQs(g){
+  if(qzPool[g]) return qzPool[g]; const o={}, common=new Set(V_LANGS.es.verbs.slice(0,500).map(v=>v.inf));   // look-alikes: the most used verbs first
+  if(g==='rim') Object.keys(qzTwin()).forEach(v=>{ o[v]={a:v,side:'',first:common.has(v)}; });
+  else if(!qzData) return o;
+  else if(g==='gen') qzData.gen.forEach(r=>{ const i=qzItal(r[2]); o[r[0]]={a:r[1],side:r[1],it:r[2],first:!!i&&i!==r[1]}; });
+  else if(g==='por') qzData.por.forEach(r=>{ o[r[0]]={s:r[1],a:r[2],w:r[3],en:r[4],by:r[5],eb:r[6],side:r[2].toLowerCase()}; });
+  else qzData[g].forEach(r=>{ const side=g==='ser'?(/^(est)/i.test(r[2])?'estar':'ser'):/[A-Z]/.test(r[4])?'i':'s'; o[r[0]]={s:r[1],a:r[2],b:r[3],w:r[4],en:r[5],by:r[6],eb:r[7],side}; });
+  return qzPool[g]=o;
+}
+const qzP=(g,k)=>QZ.p[g+'|'+k];
+// due in every game, from the progress alone: the tab's number doesn't need the sentences
+function qzDueOf(){ const now=Date.now(), n={}; Object.entries(QZ.p).forEach(([k,v])=>{ if(v.due<=now){ const g=k.slice(0,k.indexOf('|')); n[g]=(n[g]||0)+1; } }); return n; }
+const qzDueAll=()=>Object.values(qzDueOf()).reduce((a,b)=>a+b,0);
+// what a round asks: what is due, the longest due first; then new ones, as many from each side; then practice
+/* ---------- start of quiz rounds ---------- */
+function qzChoose(qs,prog,now,n,mix){
+  const keys=Object.keys(qs), due=keys.filter(k=>prog(k)&&prog(k).due<=now).sort((a,b)=>prog(a).due-prog(b).due||prog(a).b-prog(b).b).slice(0,n), out=mix(due);
+  const sides={}; mix(keys.filter(k=>!prog(k))).sort((a,b)=>(qs[b].first?1:0)-(qs[a].first?1:0)).forEach(k=>{ const s=qs[k].side; (sides[s]||(sides[s]=[])).push(k); });
+  const fresh=[]; for(let left=n-out.length;left>0;){ const L=mix(Object.values(sides).filter(x=>x.length)); if(!L.length) break; L.forEach(x=>{ if(left>0){ fresh.push(x.shift()); left--; } }); }
+  out.push(...mix(fresh));
+  if(out.length<n) out.push(...mix(keys.filter(k=>prog(k)&&prog(k).due>now)).sort((a,b)=>prog(a).b-prog(b).b).slice(0,n-out.length));
+  return out;
+}
+/* ---------- end of quiz rounds ---------- */
+function qzStart(g){
+  const qs=qzQs(g), ids=qzChoose(qs,k=>qzP(g,k),Date.now(),QZ_ROUND,shuffle); if(!ids.length) return;
+  if(!QR) subPush(); QR={g,ids,queue:ids.map(k=>({k})),i:0,res:{},phase:'ask'}; qzAsk(); renderConj(); scrollTo(0,0);
+}
+function qzAsk(){
+  const g=QR.g, k=QR.queue[QR.i].k, q=qzQs(g)[k]; QR.pick=null; QR.phase='ask';
+  QR.opts=g==='por'?['por','para'].map(x=>/^[A-Z]/.test(q.a)?x[0].toUpperCase()+x.slice(1):x):g==='ser'?(q.side==='ser'?[q.a,q.b]:[q.b,q.a]):g==='sub'?shuffle([q.a,q.b]):g==='gen'?['m','f']
+    :shuffle([k].concat(shuffle(qzTwin()[k][0].slice()).concat(shuffle(qzTwin()[k][1].slice())).slice(0,3)));
+}
+const qzFull=(g,k,q)=>g==='gen'?qzArt(k,q.a)+' '+k:g==='rim'?k:q.s.replace('_',q.a);
+// feminine, but with el in the singular: they start with a stressed a
+const QZ_ELF=/^(agua|águila|alma|arma|aula|área|hambre|hacha|ave|ala|ama|arpa|ancla|asma|haba|hada|alba|ánima|ágata)$/;
+const qzArt=(n,x)=>x==='m'||QZ_ELF.test(n)?'el':'la';
+function qzPick(i){
+  if(!QR||QR.phase!=='ask'||i>=QR.opts.length) return;
+  const it=QR.queue[QR.i], g=QR.g, q=qzQs(g)[it.k], ok=QR.opts[i]===q.a, now=Date.now(), id=g+'|'+it.k; QR.pick=i; QR.phase='shown';
+  if(!it.again){
+    QR.res[it.k]=ok; const had=QZ.p[id]; let v=vApply(had,ok,now); if(!ok) v.due=startOfDay(now)+DAY;
+    QZ.p[id]=v; QZ.t[g]=now; const d=romeDay(now), day=VB.days[d]||(VB.days[d]={});
+    if(!day['q:'+g]){ day['q:'+g]=1; vSave(); }   // the day counts for the streak, not for Train's goal
+    qzSave();
+  }
+  if(!ok) QR.queue.push({k:it.k,again:true});
+  if(vSayOn()) vSay(qzFull(g,it.k,q)); renderConj();
+}
+function qzNext(){
+  if(!QR||QR.phase!=='shown') return; QR.i++;
+  if(QR.i<QR.queue.length) qzAsk(); else QR.phase='done'; renderConj(); if(QR.phase==='done') scrollTo(0,0);
+}
+// the ending rule a noun follows or breaks
+function qzGenWhy(n,x){
+  const f=x==='f', word=f?'feminine':'masculine';
+  if(QZ_ELF.test(n)) return `Feminine, but with <b>el</b> in the singular, because it starts with a stressed a: <i>el ${esc(n)}</i>, <i>las ${esc(n)}s</i>.`;
+  const R=[[/(ción|sión|gión|nión|tión)$/,'f','-ión'],[/(dad|tad|tud)$/,'f','-dad, -tad, -tud'],[/umbre$/,'f','-umbre'],[/ez$/,'f','-ez'],[/aje$/,'m','-aje'],[/or$/,'m','-or'],[/o$/,'m','-o'],[/a$/,'f','-a'],[/(án|én|ín|ón|ún)$/,'m','stressed -n']];
+  const r=R.find(y=>y[0].test(n)); if(!r) return `No ending to go by here: learn it with its article.`;
+  if(r[1]===x) return `Nouns in ${r[2]} are ${/^-(o|a)$/.test(r[2])?'nearly always':'usually'} ${word}.`;
+  return /ma$/.test(n)&&!f?`An exception in -a: many nouns in <b>-ma</b>, from Greek, are masculine, as in Italian.`:`An exception: nouns in ${r[2]} are usually ${f?'masculine':'feminine'}.`;
+}
+function qzWhyHtml(g,k,q){
+  if(g==='rim') return `<ul class="qzmean">${QR.opts.map(v=>`<li${v===k?' class="on"':''}><b>${esc(v)}</b> ${esc((trVerb(v)||{}).it||'')}</li>`).join('')}</ul>`;
+  if(g==='gen'){ const i=qzItal(q.it); return `<p><b>${esc(qzArt(k,q.a)+' '+k)}</b> · ${esc(q.it)}${i&&i!==q.a?' <span class="qzdiff">other gender in Italian</span>':''}</p><p>${qzGenWhy(k,q.a)}</p>`; }
+  const w=QZ_WHY[g==='sub'?(q.side==='s'?'subj':'ind'):q.side][q.w];
+  return `<p><b>${w[0]}</b>: ${w[1]}</p><p class="qzen">${esc(q.en)}</p><a class="qzsrc" href="https://tatoeba.org/en/sentences/show/${+k}" target="_blank" rel="noopener">Tatoeba · ${esc(qzData.who[q.by])}, translation ${esc(qzData.who[q.eb])} · CC BY 2.0 FR</a>`;
+}
+function qzAskHtml(){
+  const g=QR.g, it=QR.queue[QR.i], q=qzQs(g)[it.k], shown=QR.phase==='shown', n=QR.queue.length, two=QR.opts.length===2;
+  const gap=shown?`<b class="qzgap ok">${esc(q.a||'')}</b>`:'<b class="qzgap" aria-label="missing word"></b>';
+  const body=g==='gen'?`<div class="vinf">${esc(it.k)}</div>`:g==='rim'?`<div class="trit">${esc((trVerb(it.k)||{}).it||'')}</div>`:`<div class="qzs">${q.s.split('_').map(esc).join(gap)}</div>`;
+  const line={por:'Por or para?',ser:'Ser or estar?',sub:'Subjunctive or indicative?',gen:'Masculine or feminine?',rim:'Which verb is it?'}[g], right=shown&&QR.opts[QR.pick]===q.a;
+  return `<section class="trround qzr" id="qzRound"><div class="trtop"><div class="treb">${QZ_G[g].name} · ${QR.i+1} of ${n}</div><button type="button" class="btn quiet sm" data-qzact="quit">Stop</button></div>
+    <div class="vbar trbar"><i style="width:${Math.round((QR.i+(shown?1:0))/n*100)}%"></i></div>
+    <div class="wcard vcard qzcard">${body}</div>
+    <div class="qztools"><span class="hint">${it.again?'Again: '+line.toLowerCase():line}</span><button type="button" class="btn quiet sm" data-qzact="guide" aria-label="The rules">${V_ICON.book}</button>${vCanSay()?`<button type="button" class="btn quiet sm" data-qzact="say" aria-label="Say it" ${shown?'':'disabled'}>${V_ICON.say}</button>`:''}</div>
+    <div class="qzopts${two?' two':''}">${QR.opts.map((o,i)=>`<button type="button" class="opt${shown?o===q.a?' ok':i===QR.pick?' bad':' dim':''}" data-qzpick="${i}" ${shown?'disabled':''}><span>${g==='gen'?(o==='m'?'Masculine':'Feminine'):esc(o)}</span></button>`).join('')}</div>
+    <div class="qzwhy" aria-live="polite">${shown?`<div class="rwhy qzbox${right?'':' no'}">${qzWhyHtml(g,it.k,q)}</div>`:''}</div>
+    <div class="actions nextbar"><button type="button" class="btn primary" data-qzact="next" ${shown?'':'disabled'}>${QR.i+1<n||(shown&&!right)?'Next':'Finish'}</button></div></section>`;
+}
+// two or three real sentences for a reason, the shortest ones
+function qzEx(g,side,w){ return Object.entries(qzQs(g)).filter(([,q])=>q.side===side&&q.w===w&&q.s.length>14).sort((a,b)=>a[1].s.length-b[1].s.length).slice(0,2).map(([,q])=>`<li><i>${q.s.split('_').map(esc).join(`<b>${esc(q.a)}</b>`)}</i><small>${esc(q.en)}</small></li>`).join(''); }
+function qzGuideHtml(g){
+  const G=QZ_GUIDE[g]; let h=`<div class="vhead"><span></span><button type="button" class="btn quiet sm" data-qzact="back">‹ Back</button></div>`;
+  (G.sides||[]).forEach(([t,side,w])=>{ h+=`<h3 class="qzh">${t}</h3>`+Object.entries(QZ_WHY[w]).map(([k,x])=>`<div class="qzuse"><b>${x[0]}</b><p>${x[1].charAt(0)==='<'?x[1]:x[1].charAt(0).toUpperCase()+x[1].slice(1)}</p><ul>${qzEx(g,side,k)}</ul></div>`).join(''); });
+  if(g==='gen'){
+    const qs=qzQs('gen'), L=f=>Object.keys(qs).filter(n=>f(n,qs[n])), list=a=>a.map(n=>esc(qzArt(n,qs[n].a)+' '+n)).join(', ');
+    h+=`<h3 class="qzh">Usually feminine</h3><div class="qzuse"><p>Nouns in <b>-a</b>, <b>-ión</b>, <b>-dad, -tad, -tud</b>, <b>-umbre</b>, <b>-ez</b>.</p></div><h3 class="qzh">Usually masculine</h3><div class="qzuse"><p>Nouns in <b>-o</b>, <b>-or</b>, <b>-aje</b>, and most in a stressed <b>-n</b> (<i>sillón, jardín</i>).</p></div>`
+      +`<h3 class="qzh">The exceptions</h3><div class="qzuse"><b>Masculine in -a</b><p>${list(L((n,q)=>/a$/.test(n)&&q.a==='m'))}</p></div><div class="qzuse"><b>Feminine in -o or -or</b><p>${list(L((n,q)=>/(o|or)$/.test(n)&&q.a==='f'))}</p></div>`
+      +`<div class="qzuse"><b>Feminine with el</b><p>A noun starting with a stressed a takes <i>el</i> in the singular and stays feminine: <i>el agua fría, las aguas</i>.</p></div>`
+      +`<h3 class="qzh">The other way round from Italian</h3><div class="qzuse"><p>The ones to watch, asked first in the game:</p><ul>${L((n,q)=>q.first).map(n=>`<li><b>${esc(qzArt(n,qs[n].a)+' '+n)}</b> · ${esc(qs[n].it)}</li>`).join('')}</ul></div>`;
+  }
+  if(g==='rim') h+=`<div class="qzuse"><p>${Object.keys(qzQs('rim')).length} of the app’s ${V_LANGS.es.verbs.length} Spanish verbs have at least one other that differs by a single letter and means something else. You read the meaning in Italian and choose the verb; the answer shows what the others mean, so you learn the group together.</p></div>`;
+  if(G.more.length) h+=`<h3 class="qzh">Good to know</h3><div class="qzuse"><ul>${G.more.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+  return h;
+}
+const qzAgo=t=>{ if(!t) return 'Not tried yet'; const d=Math.round((startOfDay(Date.now())-startOfDay(t))/DAY); return 'Last tried '+(d<1?'today':d===1?'yesterday':d+' days ago'); };
+function quizHtml(){
+  if(!qzData){ if(!qzFail) qzFetch(); return vTabsHtml()+(qzFail?`<div class="hint">The quiz couldn’t be loaded. Check your connection.</div><button type="button" class="btn" data-qzact="retry">Try again</button>`:'<div class="hint">Loading the sentences…</div>'); }
+  if(VBV.guide) return qzGuideHtml(VBV.guide);
+  if(QR&&QR.phase!=='done') return qzAskHtml();
+  if(QR){
+    const g=QR.g, qs=qzQs(g), right=QR.ids.filter(k=>QR.res[k]).length, left=qzDueOf()[g]||0;
+    return `<div class="wsum"><b>${right}/${QR.ids.length}</b> right first time. ${right<QR.ids.length?'The ones you missed come back tomorrow.':'They wait longer before coming back.'}</div>
+      <ul class="wlist qzlist">${QR.ids.map(k=>`<li class="${QR.res[k]?'ok':'no'}"><span>${g==='rim'?`<b>${esc(k)}</b> · ${esc((trVerb(k)||{}).it||'')}`:g==='gen'?`<b>${esc(qzFull(g,k,qs[k]))}</b> · ${esc(qs[k].it)}`:qs[k].s.split('_').map(esc).join(`<b>${esc(qs[k].a)}</b>`)}</span></li>`).join('')}</ul>
+      <div class="actions nextbar"><button type="button" class="btn" data-qzact="quit">All quizzes</button><button type="button" class="btn primary" data-qzplay="${g}">${left?`Review ${left} more`:'Another round'}</button></div>`;
+  }
+  const due=qzDueOf();
+  return vTabsHtml()+`<div class="qzgames">${QZ_GAMES.map(x=>{ const qs=qzQs(x.id), n=Object.keys(qs).length, seen=Object.keys(qs).filter(k=>qzP(x.id,k)), known=seen.filter(k=>qzP(x.id,k).b>=3).length, d=due[x.id]||0;
+    return `<div class="qzgame"><button type="button" class="qzplay" data-qzplay="${x.id}"><span><b>${x.name}${d?` <span class="rdue" title="${d} to review">${d}</span>`:''}</b><small>${x.sub}</small><small>${qzAgo(QZ.t[x.id])} · ${seen.length} of ${n} seen${known?` · ${known} known`:''}</small></span><span class="vlgo">›</span></button><button type="button" class="btn quiet sm" data-qzguide="${x.id}" aria-label="The rules: ${x.name}">${V_ICON.book}</button></div>`; }).join('')}</div>
+    <div class="hint">Rounds of ${QZ_ROUND}: what is due comes first, then new ones. What you miss comes back at the end of the round and tomorrow; the rest after 1, 3, 7, 30 and 90 days. The book opens the rules. The sentences were written by people on Tatoeba (CC BY 2.0 FR), not made up here. They don’t count for Train’s daily goal, but they keep the streak going.</div>`;
+}
+function qzQuit(){ if(QR) navBack(vbBack); }
+function qzGuide(g){ subPush(); VBV.guide=g; VBV.at=scrollY; renderConj(); scrollTo(0,0); }
+function qzClick(e){
+  let b; const g=s=>e.target.closest(s);
+  if((b=g('[data-qzpick]'))){ qzPick(+b.dataset.qzpick); return true; }
+  if((b=g('[data-qzplay]'))){ qzStart(b.dataset.qzplay); return true; }
+  if((b=g('[data-qzguide]'))){ qzGuide(b.dataset.qzguide); return true; }
+  if(!(b=g('[data-qzact]'))) return false; const a=b.dataset.qzact;
+  if(a==='next') qzNext(); else if(a==='quit') qzQuit(); else if(a==='guide') qzGuide(QR.g); else if(a==='back') navBack(vbBack);
+  else if(a==='say'){ const k=QR.queue[QR.i].k; vSay(qzFull(QR.g,k,qzQs(QR.g)[k])); } else if(a==='retry'){ qzFail=false; renderConj(); }
+  return true;
+}
+document.addEventListener('keydown',e=>{
+  if(view!=='conj'||!VBV||VBV.tab!=='quiz'||VBV.guide||!QR||e.metaKey||e.ctrlKey||e.altKey) return;
+  if(QR.phase==='ask'&&/^[1-4]$/.test(e.key)){ e.preventDefault(); qzPick(+e.key-1); }
+  else if(QR.phase==='shown'&&(e.key==='Enter'||e.key===' '||e.key==='ArrowRight')){ e.preventDefault(); qzNext(); }
 });
 // a verb's difficulty (0 to 3 stars), worked out once per language
 const V_LVC={}; const vLv=v=>{ const k=VL+'|'+v.inf; return k in V_LVC?V_LVC[k]:(V_LVC[k]=vLevel(v)); };
@@ -11557,6 +11793,7 @@ function verbsHtml(){
   if(VBV.tab==='hist'){ pr.textContent='History'; return vHistHtml(); }
   if(VBV.tab==='rules'){ pr.textContent='Rules'; return vRulesHtml(); }
   if(VBV.tab==='tr'){ pr.textContent='Translate'; return trHtml(); }
+  if(VBV.tab==='quiz'){ const g=VBV.guide||(QR&&QR.g); pr.textContent=g?QZ_G[g].name:'Quiz'; return quizHtml(); }
   pr.innerHTML=`${V_CAT} Conjugate ${V_FLAGS[VL]}`; if(!VT||VT.lang!==VL) vNew(); return vTrainHtml();
 }
 function verbsAfterRender(){
@@ -11591,6 +11828,7 @@ function vClick(e){
   const g=(sel)=>e.target.closest(sel);
   let b;
   if(VBV.tab==='tr'&&trClick(e)) return true;
+  if(VBV.tab==='quiz'&&qzClick(e)) return true;
   if((b=g('[data-vbtab]'))){ vGoTab(b.dataset.vbtab); return true; }
   if((b=g('[data-vbf]'))){ VBV.f=b.dataset.vbf; renderConj(); return true; }
   if((b=g('[data-vblv]'))){ const x=b.dataset.vblv; VBV.lv=x==='all'?'all':+x; renderConj(); return true; }
@@ -11645,7 +11883,7 @@ function openConj(){
   ['home','main','chessMain','modes','chessModes','wordsMain','paintMain','readMain'].forEach(id=>$(id).hidden=true); $('conjMain').hidden=false; $('instBtn').hidden=false;
   $('instName').innerHTML=V_CAT+' Conjugate';
   if(window.innerWidth<920) $('vjSettingsPanel').open=false;
-  VBV=null; renderConj(); scrollTo(0,0);
+  VBV=null; QR=null; renderConj(); scrollTo(0,0);
 }
 function vHomeDue(id){ const keep=VL; vUseLang(id); const n=vDueQuick(); vUseLang(keep); return n; }
 function vLangStats(id){ const keep=VL; vUseLang(id); const x={due:vDueCount(),n:VERBS.length}; vUseLang(keep); return x; }
@@ -15222,7 +15460,7 @@ window.fretwiseApp={
   wordsDue:t=>Object.values(WP.p||{}).reduce((n,l)=>n+Object.values(l).filter(v=>v.due<=t).length,0)
 };
 
-load(); loadLocalRuns(); loadChess(); liLoad(); wLoad(); vLoad(); rmLoad(); actLoad(); pLoad(); setInst(S.inst); applyTheme(themeNow()); if(themeNow()==='sun') sunLocate(false);
+load(); loadLocalRuns(); loadChess(); liLoad(); wLoad(); vLoad(); qzLoad(); rmLoad(); actLoad(); pLoad(); setInst(S.inst); applyTheme(themeNow()); if(themeNow()==='sun') sunLocate(false);
 if(window.innerWidth<920) $('settingsPanel').open=false;
 // a reload inside a section starts on the start page: make that the base step again
 try{ if(history.state&&history.state.fwSection) history.replaceState(null,''); }catch(e){}
