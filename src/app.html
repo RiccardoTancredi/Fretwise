@@ -12627,8 +12627,9 @@ function rmItems(mode){
   return out;
 }
 const rmDueCount=mode=>{ const now=Date.now(); return rmItems(mode).filter(k=>RM.p[k]&&RM.p[k].due<=now).length; };
-// the level a set belongs to: both note sets first, then the chord levels in order; ear sets in their order
-const rmLevel=id=>RM_SET[id].kind==='scale'?1+(+id.slice(2))*1.2:RM_SET[id].kind==='note'||RM_SET[id].kind==='theory'?0:RM_SET[id].kind==='key'?8:RM_SET[id].kind==='rhythm'?+id.slice(1):RM_SET[id].kind==='gnote'?2.5:RM_SET[id].kind==='gchord'?(id==='g2'?3.5:5.5):+id.slice(1);
+// the level a set belongs to: both note sets first, then notes and triads on the grand staff, as scores are written, then the
+// chord levels in order; ear sets in their order
+const rmLevel=id=>RM_SET[id].kind==='scale'?1+(+id.slice(2))*1.2:RM_SET[id].kind==='note'||RM_SET[id].kind==='theory'?0:RM_SET[id].kind==='key'?8:RM_SET[id].kind==='rhythm'?+id.slice(1):RM_SET[id].kind==='gnote'||id==='g2'?.5:RM_SET[id].kind==='gchord'?5.5:+id.slice(1);
 // new cards a day, for reading and for ear training each (0: reviews only); counted from when each card was first seen
 // the day's cards split between reading, ear training and rhythm, those with sets turned on, about 40 : 45 : 15
 function rmShare(mode){ const on=['ear','read','rhythm'].filter(m=>rmItems(m).length), tot=on.reduce((a,m)=>a+RM_MIX[m],0);
@@ -12669,7 +12670,9 @@ function rmPickIn(m,practiceOk){
   else if(fresh.length){
     const bySet={}; fresh.forEach(k=>{ const id=RM_KEYSET.get(k); (bySet[id]||(bySet[id]=[])).push(k); });
     const newToday=id=>rmSetKeys(id).filter(k=>RM.p[k]&&(RM.p[k].f||0)>=t0).length;
-    const ids=Object.keys(bySet).sort((a,b)=>(newToday(a)-newToday(b))||(rmLevel(a)-rmLevel(b)));
+    // with a new card or two a day the first set would take them all: on the same level, the set that has waited longest
+    const lastNew=id=>rmSetKeys(id).reduce((t,k)=>Math.max(t,RM.p[k]&&RM.p[k].f||0),0);
+    const ids=Object.keys(bySet).sort((a,b)=>(newToday(a)-newToday(b))||(rmLevel(a)-rmLevel(b))||(lastNew(a)-lastNew(b)));
     const ks=bySet[ids[0]], kind=RM_SET[ids[0]].kind;
     // notes and chords at random within the set; the key, scale and theory cards in their order
     return {k:kind==='note'||kind==='chord'||kind==='gnote'||kind==='gchord'?rnd(ks):ks[0]};
@@ -13117,7 +13120,7 @@ function rmSetRow(s){
 }
 function rmSetsHtml(){
   let h=rmTabsHtml();
-  h+=`<div class="hint">Turn on the sets you want to train. New cards come from the easiest set turned on: in reading the notes first, then each chord level in turn; in ear training, intervals before chords. Cards you have started keep their reviews when a set is turned off.</div>`;
+  h+=`<div class="hint">Turn on the sets you want to train. New cards come from the easiest set turned on: in reading the notes first, then the grand staff (notes and triads in turn), then each chord level; in ear training, intervals before chords. Cards you have started keep their reviews when a set is turned off.</div>`;
   h+=`<h3 class="rsethead">${RM_ICON.note} Reading</h3><div class="rsets">${RM_SETS.filter(s=>!s.retired&&(s.kind==='note'||s.kind==='chord')).map(rmSetRow).join('')}</div><h3 class="rsethead">${RM_ICON.note} Grand staff</h3><div class="hint">Both staves together, as in piano music: notes on either staff, and chords with the bass in the left hand and the rest in the right. The inversion is read from the bass alone.</div><div class="rsets">${RM_SETS.filter(s=>s.kind==='gnote'||s.kind==='gchord').map(rmSetRow).join('')}</div>`;
   h+=`<h3 class="rsethead">${RM_ICON.rhythm} Rhythm</h3><div class="rsets">${RM_SETS.filter(s=>s.kind==='rhythm').map(rmSetRow).join('')}</div>`;
   h+=`<h3 class="rsethead">${RM_ICON.ear} Ear training</h3><div class="rsets">${RM_SETS.filter(s=>s.kind==='ear').map(rmSetRow).join('')}</div>`;
@@ -13191,7 +13194,8 @@ function rmSongsHtml(){
 /* ---------- the ear path: a few intervals at a time; the next opens once those are at 90% ---------- */
 // a step (an interval, going up or down) is open while its place in the order is below RM.ivOpen; it comes in
 // training once learned in Intervals one by one. Every open step learned, with 9 of its last 10 answers right,
-// opens the next. Intervals together follow going down; triads by ear, major and minor once the minor 3rd is in
+// opens the next. Intervals together follow going down; triads by ear, major and minor once the minor 3rd is in,
+// diminished and augmented once those two have 9 of their last 10 right (or the tritone is in)
 const RM_IV_START=3;
 const rmIvStep=(id,dir)=>RM_IV_STEPS.findIndex(x=>x.id===id&&x.dir===dir);
 const rmIvOpenN=()=>Math.max(RM_IV_START,RM.ivOpen||0);
@@ -13201,14 +13205,16 @@ const rmIvCard=(id,dir)=>'e|'+(dir==='up'?'e1':'e2')+'|'+id;
 const rmAccOf=k=>((RM.acc||{})[k]||{}).w||'';
 const rmAccScore=k=>{ const w=rmAccOf(k).slice(-10); return {n:w.length,ok:[...w].filter(x=>x==='1').length}; };
 const rmIvMastered=(id,dir)=>{ const a=rmAccScore(rmIvCard(id,dir)); return a.n>=10&&a.ok>=9; };
-// only the open steps of the path count for the next one: intervals together, chords and the rest weigh the same
-const rmEarWeight=k=>{ const [,set,id]=k.split('|'), dir=set==='e1'?'up':set==='e2'?'down':''; return dir&&rmIvIn(id,dir)?rmPathWeight(rmAccScore(k).ok):1; };
+const rmTriadsSolid=()=>['maj','min'].every(q=>{ const a=rmAccScore('e|e4|'+q); return a.n>=10&&a.ok>=9; });
+// what holds something back counts more: the open steps of the path, and major and minor triads until they open the
+// other two; intervals together and the rest weigh the same
+const rmEarWeight=k=>{ const [,set,id]=k.split('|'), dir=set==='e1'?'up':set==='e2'?'down':''; return dir&&rmIvIn(id,dir)||set==='e4'&&(id==='maj'||id==='min')?rmPathWeight(rmAccScore(k).ok):1; };
 // whether an ear card may come in training now
 function rmEarOk(s,k){
   const id=k.split('|')[2];
   if(s.how==='up'||s.how==='down') return rmIvIn(id,s.how);
   if(s.how==='together') return rmIvIn(id,'down');
-  if(s.id==='e4') return id==='maj'||id==='min'?rmIvIn('m3','up'):rmIvIn('TT','up');
+  if(s.id==='e4') return id==='maj'||id==='min'?rmIvIn('m3','up'):rmIvIn('TT','up')||rmTriadsSolid();
   return true;
 }
 function rmAccAdd(k,ok){
@@ -13229,6 +13235,9 @@ function rmEarPathHtml(){
   let h=`<div class="rpath"><div class="rpathhead"><b>Ear path</b> · ${n} of ${RM_IV_STEPS.length} steps open</div><div class="rpsteps">${open.map(row).join('')}</div>`;
   if(RM_IVNEW) h+=`<div class="rwhy ok"><b>New:</b> the ${esc(RM_IVI[RM_IVNEW.id].name)} ${RM_IVNEW.dir==='up'?'going up':'going down'} is open. ${rmIvLearned(RM_IVNEW.id,RM_IVNEW.dir)?'You learned it before, so it is back in training.':'<button type="button" class="vglink" data-rmiv="'+RM_IVNEW.id+'|'+RM_IVNEW.dir+'">Learn it</button> to bring it in.'}</div>`;
   else if(nx) h+=`<div class="hint">${open.some(x=>!rmIvLearned(x.id,x.dir))?'Learn the open steps first (tap one). ':''}Next: the ${esc(RM_IVI[nx.id].name)} ${nx.dir==='up'?'going up':'going down'}, once every open step has 9 of its last 10 answers right. The numbers count training and practice alike, and in practice the steps still short of it come up a little more often.</div>`;
+  // the diminished and augmented triads, until they open
+  if(RM.set.sets.indexOf('e4')>=0&&rmIvIn('m3','up')&&!rmIvIn('TT','up')&&!rmTriadsSolid()){ const a=q=>{ const x=rmAccScore('e|e4|'+q); return x.ok+'/'+x.n; };
+    h+=`<div class="hint">Diminished and augmented triads come in once major and minor have 9 of their last 10 answers right: major ${a('maj')}, minor ${a('min')}.</div>`; }
   return h+'</div>';
 }
 
