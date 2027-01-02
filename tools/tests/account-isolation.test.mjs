@@ -211,9 +211,9 @@ test('a newer version waits while a section is open, and starts on going back to
   const p = await platform('owner', undefined, { worker(c) {
     c.document.addEventListener = (ev, f) => { (on[ev] = on[ev] || []).push(f); };
     c.navigator.serviceWorker = { controller: {}, addEventListener: (_, f) => { arrive = f; }, ready: new Promise(() => {}) };
-    c.fretwiseApp = { atHome: () => home };
   } });
-  await p.ready(); const tick = () => new Promise(r => setTimeout(r, 5));
+  await p.ready(); p.context.fretwiseApp = { atHome: () => home };
+  const tick = () => new Promise(r => setTimeout(r, 5));
   p.context.fretwiseHome(); await tick(); assert.equal(p.reloads, 0, 'nothing new, nothing happens');
   for (const f of on.pointerdown) f();
   home = false; arrive(); await tick(); assert.equal(p.reloads, 0, 'not in the middle of an exercise');
