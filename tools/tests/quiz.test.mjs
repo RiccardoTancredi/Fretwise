@@ -51,3 +51,14 @@ test('nouns have a gender and a meaning, once each', () => {
   assert.equal(new Set(data.gen.map(r => r[0])).size, data.gen.length);
   for (const [n, g, it] of data.gen) assert.ok(n && /^[mf]$/.test(g) && /^(il |lo |la |l.|i |gli |le )/.test(it), n);
 });
+
+test('the history joins two devices, keeps the latest of each game and shows the answers given before it existed', () => {
+  const { qzJoin, qzHist } = new Function(part('/* ---------- start of quiz history', '/* ---------- end of quiz history') + 'return {qzJoin,qzHist};')();
+  const a = [['por|1', 10, 1], ['rim|pagar', 30, 0, 'pegar']], b = [['por|1', 10, 1], ['por|1', 20, 0]];
+  const both = qzJoin(a, b); assert.deepEqual(both, qzJoin(b, a)); assert.deepEqual(both.map(x => x[1]), [10, 20, 30]); assert.deepEqual(qzJoin(a, undefined), a);
+  const many = []; for (let i = 1; i <= 900; i++) many.push(['por|' + i, 100 + i, 1]);
+  const kept = qzJoin(both, many); assert.equal(kept.filter(x => x[0].startsWith('por|')).length, 400); assert.equal(kept.at(-1)[1], 1000); assert.ok(kept.some(x => x[0] === 'rim|pagar'), 'one game never pushes out another');
+  const p = { 'por|1': { last: 20, r: 0 }, 'por|7': { last: 15, r: 1 }, 'ser|9': { last: 99, r: 1 } };
+  assert.deepEqual(qzHist(both, p, 'por'), [{ k: '1', t: 20, ok: false, pick: '' }, { k: '7', t: 15, ok: true, pick: '' }, { k: '1', t: 10, ok: true, pick: '' }]);
+  assert.equal(qzHist(both, p, 'rim')[0].pick, 'pegar');
+});

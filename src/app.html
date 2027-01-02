@@ -917,6 +917,8 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .qzgames{display:flex;flex-direction:column;gap:10px;margin-top:4px}
 .qzgame{display:flex;align-items:center;border:1px solid var(--line);border-radius:16px;background:var(--surface-2);padding-right:8px}
 .qzgame:hover{border-color:var(--accent)}
+.qzgame>.btn{border-color:transparent;background:none;padding:8px 7px}.qzgame>.btn:hover{border-color:var(--line)}
+@media (max-width:600px){ .qzgame .vlgo{display:none} .qzgame{padding-right:4px} }
 .qzplay{flex:1;min-width:0;display:flex;align-items:center;gap:10px;justify-content:space-between;padding:14px 8px 14px 16px;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .qzplay>span:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}
 .qzplay b{font-family:var(--font-display);font-size:1.15rem;font-weight:800}.qzplay small{color:var(--muted);font-size:.85rem}
@@ -933,6 +935,11 @@ mark.v-gap::after{content:'';position:absolute;left:50%;bottom:-.3em;transform:t
 .qzen{color:var(--muted)}.qzsrc{font-size:.75rem;color:var(--muted)}
 .qzmean{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}.qzmean .on b{color:var(--good)}
 .qzdiff{font-size:.8rem;color:var(--warn);font-weight:700}
+details.qzhrow{border-bottom:1px solid var(--line)}
+.qzhrow summary{display:flex;gap:10px;align-items:baseline;padding:10px 2px;cursor:pointer;list-style:none;line-height:1.4}.qzhrow summary::-webkit-details-marker{display:none}
+.qzhrow summary small{display:block;color:var(--muted);font-size:.85rem}.qzhrow .rwhy{margin:0 0 12px}
+.qzhm{font-weight:800;color:var(--good)}.qzhrow.no .qzhm{color:var(--bad)}
+.qzbox .qzhdue{margin:8px 0 0;font-size:.85rem;color:var(--muted)}.qzht{font-family:var(--font-display);font-size:1.15rem}
 .qzh{margin:18px 0 6px;font-size:1.2rem}
 .qzuse{border:1px solid var(--line);border-radius:14px;background:var(--surface-2);padding:10px 14px;margin:8px 0;line-height:1.5}
 .qzuse p{margin:2px 0 4px}.qzuse ul{margin:4px 0 0;padding-left:18px}.qzuse li{margin:4px 0}.qzuse li small{display:block;color:var(--muted)}
@@ -10828,7 +10835,7 @@ function vbBack(){
   if(vToLangs){ vToLangs=false; VBV=null; }
   else if(VBV&&VBV.tab==='verb'&&VBV.stack&&VBV.stack.length){ const from=VBV.one, s=VBV.stack.pop(); VBV.one=s.one; VBV.g=s.g; VBV.scroll=s.one?null:from; renderConj(); if(s.one) scrollTo(0,0); return; }
   else if(VBV&&VBV.tab==='verb') VBV={tab:VBV.back};
-  else if(VBV&&VBV.guide){ const at=VBV.at||0; VBV={tab:'quiz'}; renderConj(); scrollTo(0,at); return; }
+  else if(VBV&&(VBV.guide||VBV.hist)){ const at=VBV.at||0; VBV={tab:'quiz'}; renderConj(); scrollTo(0,at); return; }
   else if(VBV&&VBV.tab==='quiz'&&QR) QR=null;
   else if(VBV&&VBV.tab!=='train') VBV={tab:'train'};
   else VBV=null;
@@ -11054,27 +11061,44 @@ const QZ_GUIDE={
   sub:{sides:[['Subjunctive','s','subj'],['Indicative','i','ind']],more:['Two different subjects: <i>quiero <b>que vengas</b></i>. The same one: the infinitive, <i>quiero venir</i>.','Careful, coming from Italian: <i>creo che sia</i> is <b>creo que es</b>. The subjunctive comes only with the negation, <i>no creo que sea</i>.','And <i>quando arriverai</i>, with a future, is <b>cuando llegues</b>.','Some contexts take both, with a change of meaning (<i>aunque, quizás, tal vez</i>): they are left out of this game.']},
   gen:{more:[]},rim:{more:[]}
 };
-let QZ={p:{},t:{},upd:0}, quizDoc=null, qzData=null, qzLoading=null, qzFail=false, QR=null, qzWriting=false, qzAgain=false;
-function qzLoad(){ try{ const x=JSON.parse(LOCAL.getItem(QZ_KEY)||'null'); if(x&&x.p) QZ={p:x.p,t:x.t||{},upd:x.upd||0}; }catch(e){} }
+// p: each question's reviews; t: when each game was last played; h: the answers given, [question, when, right, the verb picked]
+let QZ={p:{},t:{},h:[],upd:0}, quizDoc=null, qzData=null, qzLoading=null, qzFail=false, QR=null, qzWriting=false, qzAgain=false;
+function qzLoad(){ try{ const x=JSON.parse(LOCAL.getItem(QZ_KEY)||'null'); if(x&&x.p) QZ={p:x.p,t:x.t||{},h:x.h||[],upd:x.upd||0}; }catch(e){} }
 function qzStore(){ try{ LOCAL.setItem(QZ_KEY,JSON.stringify(QZ)); }catch(e){} }
 function qzSave(){ QZ.upd=Date.now(); qzStore(); pushQuiz(); }
 async function pushQuiz(){
   if(!quizDoc) return; if(qzWriting){ qzAgain=true; return; } qzWriting=true;
   // one text, so the many questions don't each become an index entry
-  try{ await quizDoc.set({z:JSON.stringify({p:QZ.p,t:QZ.t}),upd:QZ.upd,v:1}); }catch(e){}
+  try{ await quizDoc.set({z:JSON.stringify({p:QZ.p,t:QZ.t,h:QZ.h}),upd:QZ.upd,v:1}); }catch(e){}
   qzWriting=false; if(qzAgain){ qzAgain=false; pushQuiz(); }
 }
 function mergeQuiz(d){
   if(!d||!d.z) return; const x=JSON.parse(d.z);
   Object.entries(x.p||{}).forEach(([k,v])=>{ const m=QZ.p[k]; if(!m||(v.last||0)>(m.last||0)) QZ.p[k]=v; });
   Object.entries(x.t||{}).forEach(([k,t])=>{ if(t>(QZ.t[k]||0)) QZ.t[k]=t; });
+  QZ.h=qzJoin(QZ.h,x.h);
   QZ.upd=Math.max(QZ.upd,d.upd||0);
 }
+/* ---------- start of quiz history ---------- */
+const QZ_KEEP=400;   // answers kept for each game
+const qzGame=k=>k.slice(0,k.indexOf('|'));
+// two devices' answers together, each once, oldest first, the latest of each game
+function qzJoin(a,b){
+  const seen=new Set(), n={}, all=(a||[]).concat(b||[]).filter(x=>{ const id=x[0]+'@'+x[1]; return !seen.has(id)&&seen.add(id); }).sort((x,y)=>y[1]-x[1]);
+  return all.filter(x=>{ const g=qzGame(x[0]); return (n[g]=(n[g]||0)+1)<=QZ_KEEP; }).reverse();
+}
+// a game's answers, latest first. A question answered before answers were kept still has its last one, in its reviews
+function qzHist(h,p,g){
+  const mine=h.filter(x=>qzGame(x[0])===g), has=new Set(mine.map(x=>x[0]+'@'+x[1]));
+  Object.entries(p).forEach(([k,v])=>{ if(qzGame(k)===g&&v.last&&!has.has(k+'@'+v.last)) mine.push([k,v.last,v.r]); });
+  return mine.map(x=>({k:x[0].slice(g.length+1),t:x[1],ok:!!x[2],pick:x[3]||''})).sort((a,b)=>b.t-a.t);
+}
+/* ---------- end of quiz history ---------- */
 async function connectQuiz(db,uid){
   try{
     const ref=db.doc('data/users/'+uid+'/quiz'), s=await ref.get(), d=s.exists?s.data():null, lu=QZ.upd;
     mergeQuiz(d); quizDoc=ref; qzStore(); if(lu&&(!d||lu>(d.upd||0))) await pushQuiz();
-    ref.onSnapshot(sn=>{ const x=sn.exists?sn.data():null; if(!x||x.upd===QZ.upd) return; try{ mergeQuiz(x); }catch(e){ return; } qzStore(); if(view==='conj'&&VBV&&VBV.tab==='quiz'&&!QR) renderConj(); },()=>{});
+    ref.onSnapshot(sn=>{ const x=sn.exists?sn.data():null; if(!x||x.upd===QZ.upd) return; try{ mergeQuiz(x); }catch(e){ return; } qzStore(); if(view==='conj'&&VBV&&VBV.tab==='quiz'&&!QR&&!VBV.hist) renderConj(); },()=>{});
   }catch(e){}
 }
 function qzFetch(){
@@ -11143,7 +11167,7 @@ function qzPick(i){
   const it=QR.queue[QR.i], g=QR.g, q=qzQs(g)[it.k], ok=QR.opts[i]===q.a, now=Date.now(), id=g+'|'+it.k; QR.pick=i; QR.phase='shown';
   if(!it.again){
     QR.res[it.k]=ok; const had=QZ.p[id]; let v=vApply(had,ok,now); if(!ok) v.due=startOfDay(now)+DAY;
-    QZ.p[id]=v; QZ.t[g]=now; const d=romeDay(now), day=VB.days[d]||(VB.days[d]={});
+    QZ.p[id]=v; QZ.t[g]=now; QZ.h=qzJoin(QZ.h,[g==='rim'&&!ok?[id,now,0,QR.opts[i]]:[id,now,ok?1:0]].concat(had&&had.last&&!QZ.h.some(x=>x[0]===id)?[[id,had.last,had.r]]:[])); const d=romeDay(now), day=VB.days[d]||(VB.days[d]={});
     if(!day['q:'+g]){ day['q:'+g]=1; vSave(); }   // the day counts for the streak, not for Train's goal
     qzSave();
   }
@@ -11163,8 +11187,8 @@ function qzGenWhy(n,x){
   if(r[1]===x) return `Nouns in ${r[2]} are ${/^-(o|a)$/.test(r[2])?'nearly always':'usually'} ${word}.`;
   return /ma$/.test(n)&&!f?`An exception in -a: many nouns in <b>-ma</b>, from Greek, are masculine, as in Italian.`:`An exception: nouns in ${r[2]} are usually ${f?'masculine':'feminine'}.`;
 }
-function qzWhyHtml(g,k,q){
-  if(g==='rim') return `<ul class="qzmean">${QR.opts.map(v=>`<li${v===k?' class="on"':''}><b>${esc(v)}</b> ${esc((trVerb(v)||{}).it||'')}</li>`).join('')}</ul>`;
+function qzWhyHtml(g,k,q,opts){
+  if(g==='rim') return `<ul class="qzmean">${opts.map(v=>`<li${v===k?' class="on"':''}><b>${esc(v)}</b> ${esc((trVerb(v)||{}).it||'')}</li>`).join('')}</ul>`;
   if(g==='gen'){ const i=qzItal(q.it); return `<p><b>${esc(qzArt(k,q.a)+' '+k)}</b> · ${esc(q.it)}${i&&i!==q.a?' <span class="qzdiff">other gender in Italian</span>':''}</p><p>${qzGenWhy(k,q.a)}</p>`; }
   const w=QZ_WHY[g==='sub'?(q.side==='s'?'subj':'ind'):q.side][q.w];
   return `<p><b>${w[0]}</b>: ${w[1]}</p><p class="qzen">${esc(q.en)}</p><a class="qzsrc" href="https://tatoeba.org/en/sentences/show/${+k}" target="_blank" rel="noopener">Tatoeba · ${esc(qzData.who[q.by])}, translation ${esc(qzData.who[q.eb])} · CC BY 2.0 FR</a>`;
@@ -11179,7 +11203,7 @@ function qzAskHtml(){
     <div class="wcard vcard qzcard">${body}</div>
     <div class="qztools"><span class="hint">${it.again?'Again: '+line.toLowerCase():line}</span><button type="button" class="btn quiet sm" data-qzact="guide" aria-label="The rules">${V_ICON.book}</button>${vCanSay()?`<button type="button" class="btn quiet sm" data-qzact="say" aria-label="Say it" ${shown?'':'disabled'}>${V_ICON.say}</button>`:''}</div>
     <div class="qzopts${two?' two':''}">${QR.opts.map((o,i)=>`<button type="button" class="opt${shown?o===q.a?' ok':i===QR.pick?' bad':' dim':''}" data-qzpick="${i}" ${shown?'disabled':''}><span>${g==='gen'?(o==='m'?'Masculine':'Feminine'):esc(o)}</span></button>`).join('')}</div>
-    <div class="qzwhy" aria-live="polite">${shown?`<div class="rwhy qzbox${right?'':' no'}">${qzWhyHtml(g,it.k,q)}</div>`:''}</div>
+    <div class="qzwhy" aria-live="polite">${shown?`<div class="rwhy qzbox${right?'':' no'}">${qzWhyHtml(g,it.k,q,QR.opts)}</div>`:''}</div>
     <div class="actions nextbar"><button type="button" class="btn primary" data-qzact="next" ${shown?'':'disabled'}>${QR.i+1<n||(shown&&!right)?'Next':'Finish'}</button></div></section>`;
 }
 // two or three real sentences for a reason, the shortest ones
@@ -11198,32 +11222,56 @@ function qzGuideHtml(g){
   if(G.more.length) h+=`<h3 class="qzh">Good to know</h3><div class="qzuse"><ul>${G.more.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
   return h;
 }
+const qzLine=(g,k,q)=>g==='rim'?`<b>${esc(k)}</b> · ${esc((trVerb(k)||{}).it||'')}`:g==='gen'?`<b>${esc(qzFull(g,k,q))}</b> · ${esc(q.it)}`:q.s.split('_').map(esc).join(`<b>${esc(q.a)}</b>`);
+// a game's history: every answer by day, the missed ones alone if asked; a tap opens the reason and when it comes back
+const QZ_PAGE=60;
+function qzHistHtml(g){
+  const qs=qzQs(g), all=qzHist(QZ.h,QZ.p,g).filter(x=>qs[x.k]), bad=all.filter(x=>!x.ok), list=VBV.bad?bad:all, n=VBV.n||QZ_PAGE, now=Date.now();
+  let h=`<div class="vhead"><b class="qzht">History</b><button type="button" class="btn quiet sm" data-qzact="back">‹ Back</button></div>`;
+  if(!all.length) return h+'<div class="hint">Nothing yet: your answers appear here as you play.</div>';
+  const P=Object.keys(qs).map(k=>qzP(g,k)).filter(Boolean), tot=P.reduce((a,v)=>a+v.n,0), ok=P.reduce((a,v)=>a+v.ok,0);
+  h+=`<div class="vstat"><span>${tot} ${tot===1?'answer':'answers'}</span><span>${Math.round(100*ok/tot)}% right</span><span>${P.length} of ${Object.keys(qs).length} seen</span></div>
+    <div class="chips" role="group" aria-label="Show">${[['','All',all.length],['1','Missed',bad.length]].map(o=>`<button type="button" class="chip" data-qzbad="${o[0]}" aria-pressed="${!!o[0]===!!VBV.bad}">${o[1]} · ${o[2]}</button>`).join('')}</div>`;
+  if(!list.length) return h+'<div class="hint">None missed so far.</div>';
+  let day='';
+  h+=list.slice(0,n).map(x=>{
+    const q=qs[x.k], v=qzP(g,x.k), d=romeDay(x.t), head=d!==day?`<h3 class="vhday">${dayLabel(d)}</h3>`:''; day=d;
+    const said=x.ok?'':g==='por'?(q.side==='por'?'para':'por'):g==='gen'?(q.a==='m'?'feminine':'masculine'):g==='rim'?x.pick:q.b, days=v?Math.round((startOfDay(v.due)-startOfDay(now))/DAY):0;
+    return head+`<details class="qzhrow ${x.ok?'ok':'no'}"><summary><span class="qzhm" aria-label="${x.ok?'Right':'Missed'}">${x.ok?'✓':'✗'}</span><span>${qzLine(g,x.k,q)}${said?`<small>You said: ${esc(said)}</small>`:''}</span></summary>
+      <div class="rwhy qzbox${x.ok?'':' no'}">${qzWhyHtml(g,x.k,q,g==='rim'?(x.pick?[x.k,x.pick]:[x.k]):null)}${v?`<p class="qzhdue">${v.due<=now?'To review now':days<=1?'Comes back tomorrow':`Comes back in ${days} days`} · answered ${v.n} ${v.n===1?'time':'times'}, ${v.ok} right</p>`:''}</div></details>`; }).join('');
+  if(list.length>n) h+=`<button type="button" class="btn" data-qzact="more">Show ${Math.min(QZ_PAGE,list.length-n)} more</button>`;
+  return h+`<div class="hint">Tap an answer to see why. Only the first answer of each round is listed, not the second try at its end. Up to ${QZ_KEEP} answers are kept for each game.</div>`;
+}
 const qzAgo=t=>{ if(!t) return 'Not tried yet'; const d=Math.round((startOfDay(Date.now())-startOfDay(t))/DAY); return 'Last tried '+(d<1?'today':d===1?'yesterday':d+' days ago'); };
 function quizHtml(){
   if(!qzData){ if(!qzFail) qzFetch(); return vTabsHtml()+(qzFail?`<div class="hint">The quiz couldn’t be loaded. Check your connection.</div><button type="button" class="btn" data-qzact="retry">Try again</button>`:'<div class="hint">Loading the sentences…</div>'); }
   if(VBV.guide) return qzGuideHtml(VBV.guide);
+  if(VBV.hist) return qzHistHtml(VBV.hist);
   if(QR&&QR.phase!=='done') return qzAskHtml();
   if(QR){
     const g=QR.g, qs=qzQs(g), right=QR.ids.filter(k=>QR.res[k]).length, left=qzDueOf()[g]||0;
     return `<div class="wsum"><b>${right}/${QR.ids.length}</b> right first time. ${right<QR.ids.length?'The ones you missed come back tomorrow.':'They wait longer before coming back.'}</div>
-      <ul class="wlist qzlist">${QR.ids.map(k=>`<li class="${QR.res[k]?'ok':'no'}"><span>${g==='rim'?`<b>${esc(k)}</b> · ${esc((trVerb(k)||{}).it||'')}`:g==='gen'?`<b>${esc(qzFull(g,k,qs[k]))}</b> · ${esc(qs[k].it)}`:qs[k].s.split('_').map(esc).join(`<b>${esc(qs[k].a)}</b>`)}</span></li>`).join('')}</ul>
+      <ul class="wlist qzlist">${QR.ids.map(k=>`<li class="${QR.res[k]?'ok':'no'}"><span>${qzLine(g,k,qs[k])}</span></li>`).join('')}</ul>
       <div class="actions nextbar"><button type="button" class="btn" data-qzact="quit">All quizzes</button><button type="button" class="btn primary" data-qzplay="${g}">${left?`Review ${left} more`:'Another round'}</button></div>`;
   }
   const due=qzDueOf();
   return vTabsHtml()+`<div class="qzgames">${QZ_GAMES.map(x=>{ const qs=qzQs(x.id), n=Object.keys(qs).length, seen=Object.keys(qs).filter(k=>qzP(x.id,k)), known=seen.filter(k=>qzP(x.id,k).b>=3).length, d=due[x.id]||0;
-    return `<div class="qzgame"><button type="button" class="qzplay" data-qzplay="${x.id}"><span><b>${x.name}${d?` <span class="rdue" title="${d} to review">${d}</span>`:''}</b><small>${x.sub}</small><small>${qzAgo(QZ.t[x.id])} · ${seen.length} of ${n} seen${known?` · ${known} known`:''}</small></span><span class="vlgo">›</span></button><button type="button" class="btn quiet sm" data-qzguide="${x.id}" aria-label="The rules: ${x.name}">${V_ICON.book}</button></div>`; }).join('')}</div>
-    <div class="hint">Rounds of ${QZ_ROUND}: what is due comes first, then new ones. What you miss comes back at the end of the round and tomorrow; the rest after 1, 3, 7, 30 and 90 days. The book opens the rules. The sentences were written by people on Tatoeba (CC BY 2.0 FR), not made up here. They don’t count for Train’s daily goal, but they keep the streak going.</div>`;
+    return `<div class="qzgame"><button type="button" class="qzplay" data-qzplay="${x.id}"><span><b>${x.name}${d?` <span class="rdue" title="${d} to review">${d}</span>`:''}</b><small>${x.sub}</small><small>${qzAgo(QZ.t[x.id])} · ${seen.length} of ${n} seen${known?` · ${known} known`:''}</small></span><span class="vlgo">›</span></button><button type="button" class="btn quiet sm" data-qzhist="${x.id}" aria-label="History: ${x.name}">${V_ICON.hist}</button><button type="button" class="btn quiet sm" data-qzguide="${x.id}" aria-label="The rules: ${x.name}">${V_ICON.book}</button></div>`; }).join('')}</div>
+    <div class="hint">Rounds of ${QZ_ROUND}: what is due comes first, then new ones. What you miss comes back at the end of the round and tomorrow; the rest after 1, 3, 7, 30 and 90 days. The clock opens your past answers, the book the rules. The sentences were written by people on Tatoeba (CC BY 2.0 FR), not made up here. They don’t count for Train’s daily goal, but they keep the streak going.</div>`;
 }
 function qzQuit(){ if(QR) navBack(vbBack); }
+function qzOpenHist(g){ const at=scrollY; subPush(); VBV.hist=g; VBV.at=at; renderConj(); scrollTo(0,0); }
 function qzGuide(g){ subPush(); VBV.guide=g; VBV.at=scrollY; renderConj(); scrollTo(0,0); }
 function qzClick(e){
   let b; const g=s=>e.target.closest(s);
   if((b=g('[data-qzpick]'))){ qzPick(+b.dataset.qzpick); return true; }
   if((b=g('[data-qzplay]'))){ qzStart(b.dataset.qzplay); return true; }
   if((b=g('[data-qzguide]'))){ qzGuide(b.dataset.qzguide); return true; }
+  if((b=g('[data-qzhist]'))){ qzOpenHist(b.dataset.qzhist); return true; }
+  if((b=g('[data-qzbad]'))){ VBV.bad=!!b.dataset.qzbad; VBV.n=0; renderConj(); return true; }
   if(!(b=g('[data-qzact]'))) return false; const a=b.dataset.qzact;
   if(a==='next') qzNext(); else if(a==='quit') qzQuit(); else if(a==='guide') qzGuide(QR.g); else if(a==='back') navBack(vbBack);
-  else if(a==='say'){ const k=QR.queue[QR.i].k; vSay(qzFull(QR.g,k,qzQs(QR.g)[k])); } else if(a==='retry'){ qzFail=false; renderConj(); }
+  else if(a==='say'){ const k=QR.queue[QR.i].k; vSay(qzFull(QR.g,k,qzQs(QR.g)[k])); } else if(a==='more'){ VBV.n=(VBV.n||QZ_PAGE)+QZ_PAGE; renderConj(); } else if(a==='retry'){ qzFail=false; renderConj(); }
   return true;
 }
 document.addEventListener('keydown',e=>{
@@ -11810,7 +11858,7 @@ function verbsHtml(){
   if(VBV.tab==='hist'){ pr.textContent='History'; return vHistHtml(); }
   if(VBV.tab==='rules'){ pr.textContent='Rules'; return vRulesHtml(); }
   if(VBV.tab==='tr'){ pr.textContent='Translate'; return trHtml(); }
-  if(VBV.tab==='quiz'){ const g=VBV.guide||(QR&&QR.g); pr.textContent=g?QZ_G[g].name:'Quiz'; return quizHtml(); }
+  if(VBV.tab==='quiz'){ const g=VBV.guide||VBV.hist||(QR&&QR.g); pr.textContent=g?QZ_G[g].name:'Quiz'; return quizHtml(); }
   pr.innerHTML=`${V_CAT} Conjugate ${V_FLAGS[VL]}`; if(!VT||VT.lang!==VL) vNew(); return vTrainHtml();
 }
 function verbsAfterRender(){
